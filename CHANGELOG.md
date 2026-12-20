@@ -1,5 +1,9 @@
 # 更新日志 / Changelog
 
+## 2026-12-20 · 系统架构 / System architecture
+
+- 中英文首页新增系统总图。[架构详解](docs/ARCHITECTURE.md)串起去程、停车复核、ICP 与 V3 交接、插入确认和独立返程。 / Both home pages now feature a system diagram. The [architecture guide](docs/ARCHITECTURE.en.md) traces one cycle and links its interfaces to source code.
+
 ## 2026-12-20 · Jetson
 
 - 面板新增相机页、机械臂连接和使能管理、锁定状态与停车反馈诊断。 / The panel now shows camera overlays, arm connection and enable controls, lock state and parking diagnostics.

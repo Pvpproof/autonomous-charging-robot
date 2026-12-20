@@ -8,6 +8,7 @@ MIT covers Pvpproof-owned source, tests, native helpers and documentation. It do
 
 | 外部材料 / External component | 边界 / Boundary |
 | --- | --- |
+| [Archify](https://github.com/tt-a1i/archify) | 两份 `docs/assets/system-architecture*.svg` 从 Archify 3.4.0 导出，保留文件内的工具和字体声明。 / The two architecture SVGs retain the embedded tool and font notices from the Archify 3.4.0 export. |
 | PyQt5 / Qt | PyQt 为 GPL v3 或商业许可，不能把自有代码 MIT 当作打包 PyQt 的授权。PyQt is GPL v3 or commercially licensed; packaging obligations remain separate. |
 | ROS / Nav2 / message packages | 依各包许可，未随仓库分发。Individual upstream terms apply; not bundled. |
 | slam_gmapping | 历史本机元数据声明非商业许可，需核实准确上游版本和适用条款。Historical metadata contains a noncommercial declaration requiring review. |
