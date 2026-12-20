@@ -1,16 +1,12 @@
 # 架构与模块边界
 
-2026-11-09 更新 / Update: 原版源码已从现场恢复，昨日重建实现已替换；本页此前“缺失/重建”状态属于历史记录。当前范围与缺项以 [恢复说明](../arm_stack/README.md) 为准。 Field originals now supersede reconstructions; older missing-source statements are historical.
-
-机械臂工作流、ICP/V3 与规划应用由 Pvpproof 自写，历史源码和有限重建版已收录在 `arm_stack/`；尚未统一为完整可部署环境，当前现场版本待核对。MoveIt、SDK 与厂家模型仍是外部依赖。[源码状态](ARM_SOURCE_SCOPE.md)。
-
 [English](ARCHITECTURE.en.md)
 
-README 的流程图描述用户选择，不代表强制流水线。机械臂 test/home 不清除完整去程记录，不以成功结果放行返程。外部工具仍逐段确认，面板不自动执行机械臂。
+底盘独立记录去程。到站后由操作员选择是否启动机械臂，已完成的记录与机械臂执行结果分开。返程仍需核对里程会话、控制权和底盘占用。
 
 `ui` 负责 Qt 展示；`control/ros_bridge.py` 管理 ROS 回调和后台控制，使用独立仲裁与租约。`returning` 维护原始里程来源、会话、完整记录和倒序位姿跟踪；数据是驱动积分反馈，不是独立地面真值。去程取消、旧任务回调和会话变化不能复活已取消运动。
 
-`arm` 只包装外部工具。启动独立 test 时，仅关闭可以明确归属的独立导航 RViz；面板地图是 Qt 画布，机械臂 RViz 保留。这条独立工具路径不自动停止 Nav2。保留的 Nav2 生命周期辅助模块不代表默认自动暂停行为。
+[12 月 Jetson 工作流](../patches/jetson/README.md)将面板与独立部署的工具配套使用。`arm/view_base.py` 核对停车反馈，`arm/arm_approval.py` 将确认绑定到本轮终端，`ui/camera_page.py` 只读本机预览。ICP 和 V3 分时使用同一相机，联动 test 不启动机械臂 RViz。插入需要单独确认。
 
 ## 路径兼容
 

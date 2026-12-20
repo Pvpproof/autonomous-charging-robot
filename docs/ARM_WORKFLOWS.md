@@ -1,5 +1,7 @@
 # 机械臂与视觉工作流
 
+**版本范围**　本页保留 11 月 9 日原件的执行流程。新版面板授权、观察移动和预览见[12 月 Jetson 工作流](../patches/jetson/README.md)。
+
 [中文](ARM_WORKFLOWS.md) · [English](ARM_WORKFLOWS.en.md) · [首页 / Home](../README.md)
 
 以下依据 `robot_originals/nova2_tools/` 收录的原版代码说明程序路径，不代表当前公开副本已完成实机验收。运行步骤见 [How to use](HOW_TO_USE.md)。

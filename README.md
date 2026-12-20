@@ -1,18 +1,27 @@
 # 国标电车自动充电机器人
 
-环境与文件齐备情况见 [同车原版环境说明](robot_originals/ENVIRONMENT.md)：当前 599 个原文件，环境软件通过文档安装，运行验收单独进行。
-
-**2026-11-09 原件恢复：** 已从机器人只读补齐原版 charge_robot、ICP、V3、模型启动链和自有仿真包，替换早期重建实现。源码/模板/配置已核对哈希，详情见 [原件恢复](arm_stack/README.md)。按用户要求，完整原版、现用 DOBOT 依赖及本车标定另收入 [robot_originals](robot_originals/README.md)，附带保留原目录布局的恢复工具；本轮未实机运行。
-
-**面向国标充电接口，串联移动导航、视觉定位、机械臂插接与轨迹返程的 ROS 2 / PyQt5 研发工作台。**
-
 [English](README.en.md) · [How to use](docs/HOW_TO_USE.md) · [Agent 接手](AGENTS.md) · [文档导航](docs/README.md) · [部署](docs/DEPLOYMENT.md) · [测试](docs/TESTING.md)
 
-把“到达充电点—找准充电口—分段对接—返回起点”拆成可观察、可单独操作和测试的模块，方便定位问题、复用算法与继续集成。已有导航、返程和视觉预对接的历史实测记录；当前公开副本仍需整体验收，未验证无人值守电气充电，也不代表国标认证。
+在一块 ROS 2 / PyQt5 面板上完成建图、定位、去程和轨迹返程，用 Nova2 机械臂、深度相机、ICP 与七孔 PnP 研究国标充电口的定位与插接。
 
-![机器人与核心模块：颜色区分历史实测、离线测试、当前待验证及缺项](docs/assets/robot-overview.svg)
+**2026-12-20 更新** · [Jetson 源码与组装](patches/jetson/README.md) · [验证记录](docs/VALIDATION.md) · [更新日志](CHANGELOG.md)
 
-图中绿色指历史现场记录或用户报告，蓝色指无硬件软件验证，黄色指当前待实机复核，灰色指缺项；均不是实时设备状态。[证据与边界](docs/VALIDATION.md)
+- **底盘**可用雷达辅助核对初始位置。去充电点时接近目标逐步限速，停稳后显示位置和朝向偏差。
+- **视觉**在面板同一视窗显示 ICP 点云、V3 特征点与坐标轴。原位未锁定时，满足条件才换一次观察位置，停稳后重测。
+- **操作**把机械臂连接、使能、取消使能、断开和锁定状态集中到面板。对接、回位和底盘返程分别启动。
+
+![新版面板离线预览，合成地图包含两个示例充电点](docs/assets/panel-offline.png)
+
+*离线界面截图，使用合成地图。公开配置默认禁用底盘运动。此版本用于有人监护的研发，尚未完成无人值守充电验收或国标认证。*
+
+<details>
+<summary>查看系统模块与历史验证范围</summary>
+
+![机器人模块与历史验证范围](docs/assets/robot-overview.svg)
+
+颜色说明见[验证记录](docs/VALIDATION.md)。图中记录的是历史状态。
+
+</details>
 
 ## 关键技术
 
@@ -20,7 +29,7 @@
 | --- | --- | --- |
 | 底盘导航 | 用 Nav2 与统一地图面板把机器人送到充电点，并记录完整去程。 | 历史现场使用；驱动、地图与导航参数需另配。 |
 | 视觉定位 | ICP 粗定位衔接 V3 RGB PnP 稳定测量，为相机对齐和枪头预备位提供目标。 | 有逐段成功日志；不等于插入成功。 |
-| 机械臂插接 | 以本轮冻结目标连接预对齐、枪头预备位与 75 mm 笛卡尔插入规划。 | 原版插入目标为 75 mm，每段人工确认；本次公开打包未实机复测，历史插入曾超时。 |
+| 机械臂插接 | 本轮视觉目标用于预对准、50 mm 枪头预备位和 75 mm 直线插入规划。 | 联动 test 单独确认最后插入，关节到位无法证明接触力、锁止或充电。 |
 | 轨迹返程 | 在同一原始里程会话内倒序跟踪实际记录位姿，避免仅按时间重播速度。 | 早期完整返程有用户成功报告；最新版本待复核，无新增障碍检测。 |
 | 控制与诊断 | 以单一速度仲裁、后台租约、反馈新鲜度和取消状态管理各控制源。 | 合成回归与离线 Qt 验证；不替代硬件急停。 |
 | 模型与规划 | 用显式模型和禁止执行的 MoveIt 入口检查模型与规划链。 | 原版 Nova2 模型、MoveIt、执行适配器与自有仿真包已收录；本次未运行验收，独立 Gazebo 包未包含。 |
@@ -41,7 +50,7 @@ bash start.sh --offline
 
 1. **先看界面：** 下载并解压仓库，安装系统 Python、PyQt5、NumPy、Pillow、PyYAML，在根目录运行 `bash start.sh --offline`。
 2. **准备实车：** 按[环境说明](robot_originals/ENVIRONMENT.md)配置 ROS 2 Humble、相机和驱动；同车机械臂原件、模板与标定按[恢复说明](docs/本车恢复说明.md)部署。公开配置默认禁用实车运动。
-3. **使用面板：** 加载地图与充电点 → 连接设备、启动定位并应用初始位置 → 点击去程自动记录 → 完整到达后单击返程。`test`、`home` 在独立终端分别操作。
+3. **使用面板**　选地图和点位，核对定位，发起去程。停稳并保存记录后，可单独返程或使用机械臂。联动 test 需要[配套增量](patches/jetson/README.md)和本机相机身份配置。
 4. **机械臂与仿真：** 原车使用 `charge_robot test` / `charge_robot home`；无真机的 MoveIt/RViz 规划演示使用 `charging_dock_sim`，具体命令见[完整使用指南](docs/HOW_TO_USE.md)。
 
 **让其他 Agent 接手开发：** 先读 [AGENTS.md](AGENTS.md)，再看[开发指南](docs/DEVELOPMENT.md)。其中列出源码职责、原件与派生副本关系、兼容入口、任务对应测试及当前验证边界，无需历史聊天。
@@ -65,7 +74,7 @@ flowchart LR
   B --> C[去充电点并自动记录]
   C --> D[完整到达并停稳]
   D --> E[用户选择]
-  E --> F[test 逐段确认对接]
+  E --> F[面板 test]
   E --> G[home 独立回位]
   E --> H[单击轨迹返程]
   H --> I[返回记录起点]
@@ -102,24 +111,26 @@ flowchart TB
 <details>
 <summary>test：ICP → 相机对齐 → V3 → 预备位 → 插入</summary>
 
-收录代码的预期流程，每段运动人工确认；`test` 不自动 `home` 或底盘返程。
+底盘已连接时，联动 test 的首次确认包含最多一次观察移动、相机预对准与枪头预备。任一必要检查失败即中止。独立 test 保留逐段确认。两种模式均不会自动启动 Home 或底盘返程。
 
 ```mermaid
 flowchart TD
-  T[charge_robot test] --> S[建立新周期并启动环境与 RViz]
-  S --> C[等待真实反馈与 ICP 就绪，稳定取值]
-  C --> CP[cam-plan：相机预对齐规划]
-  CP --> EC[人工确认、状态与起点检查、执行]
-  EC --> V[执行成功后关闭 ICP，切换 V3]
-  V --> F[V3 稳定测量并冻结本轮目标]
-  F --> G[gun-plan：50 mm 枪头预备位]
-  G --> EG[人工确认、执行与实际终点验收]
-  EG --> I[insert-plan：75 mm 笛卡尔直线规划]
-  I --> EI[人工确认 insert-go，并检查实际到位]
-  EI --> DONE[本轮 test 结束]
+  A[面板确认本轮 test] --> B{Home 位 ICP 稳定锁定}
+  B -->|是| C[预对准规划与执行]
+  B -->|否| D{方向唯一且路径与净空复核通过}
+  D -->|否| X[停止，现场核实]
+  D -->|是| E[一次观察移动，停稳后再做 ICP]
+  E -->|锁定| C
+  E -->|仍未锁定| X
+  C --> F[V3 七孔定位与稳定取值]
+  F --> G[枪头预备位与终点验收]
+  G --> H[规划 75 mm 插入]
+  H --> I{面板确认插入}
+  I -->|确认并复核通过| J[执行插入与关节验收]
+  I -->|取消| X
 ```
 
-[逐步说明 / Step-by-step guide](docs/ARM_WORKFLOWS.md)
+[12 月联动流程](patches/jetson/README.md) · [11 月原件逐步说明](docs/ARM_WORKFLOWS.md)
 
 </details>
 <details>
@@ -171,6 +182,7 @@ flowchart LR
 | 路径 | 内容 |
 | --- | --- |
 | `src/charging_robot/` | `ui`、`navigation`、`returning`、`arm`、`control`、`shared` 六个职责包 |
+| [patches/jetson/](patches/jetson/README.md) | 12 月机械臂与视觉增量、清单和离线组装工具 |
 | [robot_originals/](robot_originals/README.md) | 599 个原车文件、模板标定、DOBOT 依赖、哈希清单与恢复工具 |
 | [arm_stack/](arm_stack/README.md) | 由原件整理的视觉/机械臂/仿真源码阅读视图及来源说明 |
 | [native/](native/driver-watchdog/README.md) | 自有原始里程 relay、命令看门狗与 PTY 测试 |
@@ -178,7 +190,7 @@ flowchart LR
 | [config/](config/README.md) · [examples/](examples/nav2.placeholder.yaml) | 默认禁用的公开配置与不能用于导航的占位参数 |
 | [tests/](tests/README.md) | 工作台回归、归档合成测试和另行隔离的 ROS 集成测试 |
 
-原 `start.sh`、`app.py`、`navigation.launch.py` 及其他兼容入口保留；[来源路径映射](docs/source-layout.json)不变。
+保留根目录兼容入口。[源码位置映射](docs/source-layout.json)包含新增的预览、辅助定位和停车核对模块。
 
 ## 验证与许可
 

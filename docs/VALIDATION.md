@@ -1,5 +1,14 @@
 # 验证记录 / Validation evidence
 
+## 2026-12-20 · 面板和 Jetson 增量 / Panel and Jetson overlay
+
+- **公开源码**　从 11 月基线核对了当日 Jetson 的工作台、机械臂、视觉和适配器源码。面板保留包结构和外部配置。[增量清单](../patches/jetson/manifest.json)记录 27 个替换、20 个新增。组装到空目录得到 619 个文件，11 月原件保持不变。
+- **无设备验证**　工作台 176 项，原件归档 41 项，新增视觉、停车与打包 16 项。离线窗口用合成地图检查了切换相机页与正常关闭。首页截图来自这套界面，没有现场地图。
+- **回放证据**　此前在 Jetson 对历史图像做过离线比较，三段中共有 46 帧适用新的初始角校正。一组斜视片段的角度极差从 6.71° 降到 2.57°，另一段的局部区间从 1.24° 增到 1.79°。极差描述重复性。没有独立真值来判定绝对精度。
+- **仍需现场复核**　此前有一次枪头预备规划完成后、发动作前丢失停车凭证。现版记录失败分路，旧记录无法区分具体原因。发布过程中没有重新部署、运行实机 test、插入、导航、充电或 ROS 集成仿真。
+
+The package was checked against the Jetson sources. The offline build combines 599 originals and 47 overlay entries into 619 files. Checks covered 176 workstation cases, 41 archive cases and 16 synthetic perception, parking and packaging cases. The preview screenshot uses a synthetic map. Earlier replay showed lower angular spread in some clips and a small increase in another. Ground-truth accuracy and electrical engagement remain unverified. A historical loss of parking feedback before gun motion remains unattributed. No hardware workflow, live deployment or ROS integration run took place for this publication.
+
 ## 2026-11-08 首页与文档整理：本轮离线验证
 
 只修改公开副本的双语首页、原创 SVG、文档布局/说明、配置忽略例外和机械臂测试入口；运行代码、入口、公开配置值与来源哈希未改。未连接或启动现场 ROS、机械臂、底盘或相机，也未部署至设备。
@@ -49,7 +58,7 @@ No third-party assets were introduced. Dependency licensing remains separate; un
 
 本轮将实现迁至 src/charging_robot，保留根启动入口。原有 172 项本地回归通过；另加 4 项入口、路径及清单兼容测试。未启动现场服务、未部署、未进行实车验收。历史证据如下，不能视为本轮重新执行。
 
-## 当前公开副本验证
+## 历史公开副本验证
 
 本轮只读核对现场源码，包含重启后的 arm_process_guard 哈希；整理公开副本，没有向设备发送运动或启停命令。本轮记录与测试输出保留在本地审查目录，不提交真实日志、轨迹、地图、身份或授权。最新修改的现场运动验收不由这些离线测试代替。
 

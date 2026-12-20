@@ -15,7 +15,7 @@ from action_msgs.msg import GoalStatusArray
 from std_msgs.msg import String
 from charging_robot.control.control_arbiter import Arbiter
 from charging_robot.returning.release_policy import ReleasePolicy, TrialLimiter
-from charging_robot.returning.runtime_provenance import process_identity, boot_id
+from charging_robot.returning.runtime_provenance import ProcessMonitor
 from charging_robot.control.driver_watchdog_bridge import DriverWatchdogControl
 from charging_robot.returning.raw_odom_mode import RawTracker, SOURCE
 from rcl_interfaces.srv import GetParameters
@@ -64,9 +64,12 @@ class ArbiterNode(DriverWatchdogControl,Node):
         self.localizer_process='isolated-localizer' if isolated else None
         self.driver_gid=None;self.localizer_gid=None
         self.gate_client=None;self.gate_future=None
+        self.process_monitor=None;self.gate_requested=None;self.gate_context=None
+        self.raw_entry_at=None;self.tick_entry_at=None;self.raw_window={}
         if not isolated:
             self.gate_client=self.create_client(GetParameters,'/ychd_robot/get_parameters')
-            self.create_timer(.5,self.check_driver_gate)
+            self.process_monitor=ProcessMonitor()
+            self.create_timer(ProcessMonitor.PERIOD,self.check_driver_gate)
         self.pub = self.create_publisher(Twist, self.prefix+'/chassis', 1)
         self.status = self.create_publisher(String, self.prefix+'/status', 1)
         self.create_subscription(String, self.prefix+'/authority', self.authority, 1)
@@ -110,7 +113,12 @@ class ArbiterNode(DriverWatchdogControl,Node):
         self.measured_velocity=(msg.twist.twist.linear.x,msg.twist.twist.angular.z)
         self.core.odom(msg.twist.twist.linear.x, msg.twist.twist.angular.z,
                        stamp, time.monotonic(), valid)
+    def observe_span(self,name,seconds):
+        self.raw_window[name]=max(seconds,self.raw_window.get(name,0.))
+
     def raw_odom(self,message):
+        entry=time.monotonic()
+        prior_rejection=self.raw_tracker.rejection
         try:
             data=json.loads(message.data)
             if data.get('error'):raise ValueError(data['error'])
@@ -123,7 +131,20 @@ class ArbiterNode(DriverWatchdogControl,Node):
             if self.relay_instance!=self.raw_tracker.identity.get('relay_instance'):return
             self.raw_tracker.update(data['pose'],data['velocity'],data['source_stamp'],time.monotonic(),
                 self.get_clock().now().nanoseconds/1e9,data['frame'],data['child'],data['publisher_gid'])
-        except (ValueError,KeyError,TypeError) as e:self.raw_tracker.error=str(e);self.core.fail(str(e))
+        except (ValueError,KeyError,TypeError) as e:
+            self.raw_tracker.error=str(e);self.core.fail(str(e))
+            rejection=self.raw_tracker.rejection
+            if rejection is not None and rejection is not prior_rejection:
+                # One frozen window between raw callbacks. ROS stamps never mix with monotonic durations.
+                if self.raw_entry_at is not None:self.raw_window['raw_entry_gap_ms']=entry-self.raw_entry_at
+                if self.tick_entry_at is not None:self.raw_window['last_tick_age_ms']=entry-self.tick_entry_at
+                rejection['arbiter_timing']={k:round(1000*v,3) for k,v in self.raw_window.items()}
+                rejection['arbiter_timing'].update(relay_sequence=data.get('relay_sequence'),
+                    previous_source_stamp=(rejection['last_valid'] or {}).get('source_stamp'),
+                    source_stamp=rejection['input']['source_stamp'],relay_received_ros=data.get('relay_received_ros'),
+                    arbiter_checked_ros=rejection['input']['ros_now'])
+        finally:
+            self.raw_entry_at=entry;self.raw_window.clear()
 
     def nav_status(self, msg):
         self.core.nav_active = any(item.status in (1, 2, 3) for item in msg.status_list)
@@ -131,7 +152,11 @@ class ArbiterNode(DriverWatchdogControl,Node):
     def graph_ok(self):
         p = self.prefix
         self.graph_ready=False
+        endpoints_checked=False
         def reject(reason):
+            if not self.isolated and not endpoints_checked:
+                self.process_monitor.invalidate(reason)
+                self._drop_gate()
             self.graph_reason=reason
             return False
         def identities(items):
@@ -149,20 +174,23 @@ class ArbiterNode(DriverWatchdogControl,Node):
         self.raw_gid=bytes(raw_pubs[0].endpoint_gid)[:16].hex()
         relays=identities(self.get_publishers_info_by_topic(p+'/raw_odometry'))
         if relays!=[('/', 'charging_raw_odom_relay')]:return reject('raw envelope publishers: '+repr(relays))
+        if not self.isolated:
+            endpoints_checked=True
+            reason=self._read_driver()
+            if reason:return reject(reason)
         if self.driver_process and self.driver_gate_verified and self.relay_instance:
-            self.raw_source_identity=dict(boot_id='isolated' if self.isolated else boot_id(),driver=self.driver_process,publisher_gid=self.raw_gid,relay_instance=self.relay_instance,topic=raw_topic,source_kind=SOURCE)
+            self.raw_source_identity=dict(boot_id='isolated' if self.isolated else self.process_monitor.sample.boot,driver=self.driver_process,publisher_gid=self.raw_gid,relay_instance=self.relay_instance,topic=raw_topic,source_kind=SOURCE)
             self.raw_tracker.bind(self.raw_source_identity)
         if not self.isolated:
-            if not self.driver_gate_verified:return reject('driver gate parameter not yet verified or rejected')
-            if self.driver_gate_at is None or time.monotonic()-self.driver_gate_at>1.5:return reject('driver gate verification expired')
-            if not self.driver_process:return reject('driver process identity missing or ambiguous')
             inputs=self.get_subscriber_names_and_types_by_node('ychd_robot','/')
             services=self.get_service_names_and_types_by_node('ychd_robot','/')
             bypass=[name for name,_ in inputs if name in ('/red_vel','/robot_recharge_flag')]+[name for name,_ in services if name=='/set_charge']
             if bypass:return reject('driver bypass interfaces: '+repr(bypass))
             amcl=[x for x in self.get_publishers_info_by_topic('/tf') if x.node_name=='amcl' and x.node_namespace=='/']
             if self.core.mode=='navigation' and (not self.localizer_process or len(amcl)!=1):return reject('navigation localizer identity or AMCL TF not unique')
-            self.localizer_gid=bytes(amcl[0].endpoint_gid).hex() if len(amcl)==1 else None
+            gid=bytes(amcl[0].endpoint_gid).hex() if len(amcl)==1 else None
+            previous,self.localizer_gid=self.localizer_gid,gid
+            if self.core.mode=='navigation' and previous and previous!=gid:return reject('AMCL publisher changed')
         owners=identities(self.get_publishers_info_by_topic(p+'/authority'))
         if owners != [('/', 'charging_navigation_panel')]:return reject('authority publishers: '+repr(owners))
         sources = identities(self.get_publishers_info_by_topic(p+'/navigation'))
@@ -176,26 +204,73 @@ class ArbiterNode(DriverWatchdogControl,Node):
         self.graph_ready=True;self.graph_reason=None
         return True
 
-    def check_driver_gate(self):
-        self.driver_process=process_identity('driver');self.localizer_process=process_identity('localizer')
-        if self.gate_future is not None and not self.gate_future.done():return
-        if not self.gate_client.service_is_ready():
-            self.driver_gate_verified=False;return
-        request=GetParameters.Request();request.names=['charging_return_driver_gate_version']
-        self.gate_future=self.gate_client.call_async(request)
-        self.gate_future.add_done_callback(self.gate_response)
+    def _endpoints(self):
+        return (self.instance_id,self.driver_gid,self.raw_gid,self.relay_instance,
+                (self.driver_watchdog.state or {}).get('session'))
 
-    def gate_response(self,future):
+    def check_driver_gate(self):
+        # The worker gets plain values only. All ROS calls stay on the executor.
+        self.process_monitor.start(self._endpoints())
+
+    def _drop_gate(self):
+        if self.gate_future is not None:self.gate_future.cancel()
+        self.gate_future=self.gate_context=self.gate_requested=self.driver_gate_at=None
+        self.driver_gate_verified=False
+        self.driver_process=self.localizer_process=self.raw_source_identity=None
+        self.driver_reset_pending=None
+
+    def _read_driver(self):
+        monitor=self.process_monitor
+        sample=monitor.read(self._endpoints())
+        if sample is None:
+            self._drop_gate()
+            return monitor.error
+        context=(sample.boot,sample.driver,sample.endpoints)
+        if context!=self.gate_context:
+            self._drop_gate()
+            self.gate_context=context
+        previous=self.localizer_process
+        self.driver_process,self.localizer_process=sample.driver,sample.localizer
+        if self.core.mode=='navigation' and previous and previous!=self.localizer_process:
+            return 'navigation localizer process changed'
+        now=time.monotonic()
+        # Tie the parameter result to this process, ROS endpoints and watchdog
+        # session. A late response cannot grant a new 1.5 s lease.
         try:
-            values=future.result().values
-            self.driver_gate_verified=len(values)==1 and values[0].type==2 and values[0].integer_value==2
-            self.driver_gate_at=time.monotonic()
-        except Exception:self.driver_gate_verified=False
+            if not self.gate_client.service_is_ready():
+                self._drop_gate()
+                return 'driver gate service unavailable'
+            if self.gate_future is not None:
+                if not 0<=now-self.gate_requested<=1.5:
+                    self._drop_gate()
+                    return 'driver gate request expired'
+                if self.gate_future.done():
+                    values=self.gate_future.result().values
+                    self.gate_future=None
+                    self.driver_gate_verified=len(values)==1 and values[0].type==2 and values[0].integer_value==2
+                    self.driver_gate_at=self.gate_requested
+            if self.gate_future is None and (self.gate_requested is None or self.gate_requested<sample.started):
+                self.observe_span('max_background_proc_scan_ms',monitor.elapsed)
+                request=GetParameters.Request();request.names=['charging_return_driver_gate_version']
+                self.gate_requested=now
+                self.gate_future=self.gate_client.call_async(request)
+        except Exception as error:
+            self._drop_gate()
+            return 'driver gate check failed: '+str(error)
+        if not self.driver_gate_verified:return 'driver gate parameter not yet verified or rejected'
+        if not 0<=now-self.driver_gate_at<=1.5:
+            self.driver_gate_verified=False
+            return 'driver gate verification expired'
 
     def tick(self):
         now = time.monotonic()
+        if self.tick_entry_at is not None:self.observe_span('max_tick_gap_ms',now-self.tick_entry_at)
+        self.tick_entry_at=now
         self.poll_driver_reset(now)
-        v, w = self.core.tick(now, graph_ok=self.graph_ok())
+        graph_at=time.monotonic()
+        graph_ok=self.graph_ok()
+        self.observe_span('max_graph_ms',time.monotonic()-graph_at)
+        v, w = self.core.tick(now, graph_ok=graph_ok)
         if self.driver_watchdog_required and not self.driver_watchdog.motion_ready(now):
             v,w=0.,0.
             if self.core.fault is None:self.core.fail('driver watchdog locked or stale: '+str((self.driver_watchdog.state or {}).get('reason')))
@@ -211,10 +286,12 @@ class ArbiterNode(DriverWatchdogControl,Node):
         self.pub.publish(msg)
         self.output_sequence+=1;published_at=time.monotonic();published_ros=self.get_clock().now().nanoseconds/1e9
         state = String()
+        nav=self.core.nav if self.core.mode=='navigation' and self.core.nav_at is not None else None
         state.data = json.dumps(dict(owner=self.core.owner, sequence=self.core.sequence,
             mode=self.core.mode, fault=self.core.fault, commissioned=self.commissioned,
             return_start_mode=self.policy.start_mode,return_speed_m_s=self.policy.return_speed,feedback_speed_limit_m_s=self.policy.feedback_speed_limit,full_trial_max_route_m=self.policy.trial_max_route_m,full_trial_max_time_s=self.policy.trial_max_time_s,full_trial_consumed=self.limiter.full_trial_consumed,output_sequence=self.output_sequence,output_monotonic_s=published_at,output_ros_stamp=published_ros,
             output_v_m_s=float(v),output_w_rad_s=float(w),authority_sequence=self.core.sequence,
+            nav_input=nav,station_limit_m_s=(self.core.packet or {}).get('station_limit_m_s'),
             run_session=(self.core.packet or {}).get("run_session"),run_sequence=(self.core.packet or {}).get("run_sequence"),run_state=(self.core.packet or {}).get("run_state"),
             trial_id=(self.core.packet or {}).get("trial_id"),held=(self.core.packet or {}).get("held",False),
             instance_id=self.instance_id,release_profile=self.policy.profile,release_errors=self.policy.errors,
@@ -227,9 +304,13 @@ class ArbiterNode(DriverWatchdogControl,Node):
             independent_trial_distance_m=self.limiter.distance,hardware_validated=False,
             output_topic=self.prefix+'/chassis', detects_new_obstacles=False))
         self.status.publish(state)
+        self.observe_span('max_tick_wall_ms',time.monotonic()-now)
 
     def destroy_node(self):
         if hasattr(self, 'pub'): self.pub.publish(Twist())
+        if getattr(self,'process_monitor',None) is not None:
+            self._drop_gate()
+            self.process_monitor.close()
         return super().destroy_node()
 
 

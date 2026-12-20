@@ -19,6 +19,7 @@ This repository is a ROS 2 Humble / PyQt5 automatic charging robot project: mobi
 | Route recording/return | `src/charging_robot/returning/` | Start with `raw_odom_mode.py`, `route_cycle.py`, `return_bridge.py`, `return_runtime.py`; see `docs/RAW_ODOM_RETURN.md`. |
 | Command ownership/stop/feedback | `src/charging_robot/control/` | ROS bridge, arbiter, leases, stop causes and driver-watchdog client. |
 | Independent arm terminals | `src/charging_robot/arm/`, `src/charging_robot/ui/arm_tools_ui.py` | Panel adapters, not the actual arm planner. |
+| December panel test and Home | `patches/jetson/`, `src/charging_robot/arm/` | Use [the offline assembly guide](patches/jetson/README.md). Keep the baseline immutable. |
 | Exact field-original arm workflow | `robot_originals/nova2_tools/charge_robot.sh` | Original `test`, `home`, planning/execution helpers, readiness and feedback. |
 | Exact vision/template/calibration | `robot_originals/charging_socket_vision/`, `robot_originals/charging_robot_tools/calibration/` | ICP, V3, PLY and robot-specific hand-eye calibration. |
 | Vendor models/MoveIt and project simulation | `robot_originals/nova2_ros2_ws/src/` | `dobot_ros2_v4` retains upstream notices; `charging_dock_sim` retains Apache-2.0. |
@@ -36,7 +37,7 @@ This repository is a ROS 2 Humble / PyQt5 automatic charging robot project: mobi
 - Return starts with one explicit click. Stop cancels the current intent; recovery must not restart an old task automatically.
 - Arm `test`, `home`, and base return are separately initiated. Arm success/failure must not erase a completed route or become a workflow prerequisite for return. Existing active-motion conflicts and tool ownership remain separate from workflow success.
 - The uncalibrated curvature eligibility model was deliberately removed. Do not reintroduce it or add unrelated interlocks while fixing another feature.
-- `test` retains terminal confirmation for each motion; `home` is arm homing, not base return. Real insertion uses 75 mm; the project simulation YAML uses a separate 35 mm example.
+- The December linked panel test uses one approval for optional observation, camera alignment and gun prepositioning. Insertion still requires separate approval. Standalone test retains staged terminal prompts. `home` is arm homing, not base return. Real insertion uses 75 mm; the project simulation YAML uses a separate 35 mm example.
 - Normal GUI delay does not cancel a healthy autonomous backend. Keyboard control still depends on fresh input. Do not conflate GUI delay, control loss, operator takeover, and user stop.
 
 ## Commands and verification
@@ -49,6 +50,9 @@ bash start.sh --offline
 
 # Source/manifest, feedback-readiness and synthetic V3 checks; no hardware.
 bash tests/run_arm.sh
+
+# December package integrity, parking and synthetic ICP/V3 checks.
+bash tests/run_jetson.sh
 
 # Full workstation regression; needs ROS 2 Humble Python packages and Qt.
 bash tests/run_local.sh

@@ -4,6 +4,7 @@
 
 | 阅读目标 / Purpose | 中文 | English |
 | --- | --- | --- |
+| 12 月增量 / Jetson overlay | [配套源码和离线组装](../patches/jetson/README.md) | [Assembly guide](../patches/jetson/README.md#english) |
 | 开始使用 / Get started | [How to use](HOW_TO_USE.md) | [How to use](HOW_TO_USE.en.md) |
 | Agent 与开发者接手 / Development handoff | [AGENTS.md](../AGENTS.md) · [开发指南](DEVELOPMENT.md) | [Agent onboarding](../AGENTS.md) · [Development](DEVELOPMENT.md) |
 | 理解模块与兼容入口 / Modules and compatibility | [架构](ARCHITECTURE.md) | [Architecture](ARCHITECTURE.en.md) |

@@ -1,6 +1,10 @@
 # Deployment
 
-2026-11-09 更新 / Update: 原版源码已从现场恢复，昨日重建实现已替换；本页此前“缺失/重建”状态属于历史记录。当前范围与缺项以 [恢复说明](../arm_stack/README.md) 为准。 Field originals now supersede reconstructions; older missing-source statements are historical.
+## December integration
+
+Use the [December Jetson workflow](../patches/jetson/README.md#english) with matching sources. Set `CHARGING_CAMERA_SERIAL` locally before starting the panel. Lidar-assisted localization uses SciPy. Nav2 needs planner `GridBased`, controllers `ChargeApproach` and `FollowPath`, and goal checkers `charge_goal_checker` and `goal_checker`. The two behavior trees in `config/` select the corresponding pairs.
+
+The optional navigation-only wall layer requires the separately installed `charging_wall_layer::WallBand` plugin under `wall_overlay/` and a local `config/wall_band.json`. The site profile, maps and proprietary plugin are excluded. A profile pairs the map fingerprint `map_sha256` with `rectangles_m`, a list of horizontal 5 cm cell runs given as [left, bottom, right, top] in map metres. An absent profile or different map has no added band. Original scan matching and recorded return do not use this layer.
 
 Use the 599 hash-verified field originals in `robot_originals/` for same-robot restoration. `arm_stack/` is a path-adapted reading view, and originals replace the earlier reconstructed implementations. The panel calls separately deployed arm tools. Complete source inclusion does not establish a configured or accepted runtime. Start with [How to use](HOW_TO_USE.en.md).
 

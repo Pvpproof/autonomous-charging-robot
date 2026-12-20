@@ -57,6 +57,12 @@ class Arbiter:
                     raise ValueError('competing authority owner')
                 self.sequence = -1
             if seq <= self.sequence: raise ValueError('replayed authority sequence')
+            if 'station_limit_m_s' in packet:
+                cap=packet['station_limit_m_s']
+                if mode!='navigation' or type(cap) not in (int,float) or not 0<cap<=.25:
+                    raise ValueError('invalid station speed limit')
+            if self.mode==mode=='navigation' and ('station_limit_m_s' in packet)!=('station_limit_m_s' in self.packet):
+                raise ValueError('navigation profile change requires stop')
             if packet.get('reset') is True:
                 if mode != 'stop' or not self.quiet(now) or v != 0 or w != 0:
                     raise ValueError('reset requires fresh continuous standstill')
@@ -100,5 +106,13 @@ class Arbiter:
                 return (0., 0.)
             if not 0 <= now-self.nav_at <= self.TIMEOUT:
                 return self.fail('navigation command expired')
+            cap=self.packet.get('station_limit_m_s')
+            if cap is not None:
+                # Charge trips must be forward-only for reverse replay. Check after smoothing.
+                v,w=self.nav
+                if v<=0:return (0.,0.)
+                if v>cap:
+                    v,w=cap,w*(cap/v)
+                return (v,max(-v/1.78,min(w,v/1.78)))
             return self.nav
         return self.packet['v'], self.packet['w']

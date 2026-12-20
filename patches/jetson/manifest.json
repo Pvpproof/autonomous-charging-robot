@@ -1,0 +1,245 @@
+{
+  "captured_date": "2026-12-20",
+  "base": "2026-11-09",
+  "files": [
+    {
+      "path": "charging_socket_vision/bridge_getpose.py",
+      "sha256": "a59a071f287faa88baafa87b42017a7e1712cf65d22690ff1e7ec69611e7a6be",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/icp_cloud_bridge.py",
+      "sha256": "b4337118b6e041e44be42a0f3da5ed41266ef1b4fd18ac9fff332359ff241844",
+      "baseline": "00a67784239c9f0ab08deedc131f6ac6edf57596a106d5f3bb37af95d60d2073"
+    },
+    {
+      "path": "charging_socket_vision/panel_camera_feed.py",
+      "sha256": "1925ad8336677b554aa95ca2813df886bb6b02ffe297d6eb4928d4c3579afb9a",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/pnp_live_test_20261023_M07DN5/pnp_live_rgb_v3/automatic_recovery.py",
+      "sha256": "8f4e9a967828d22a2433b6984136aca6533ac838f8023eeffbc81a696d350725",
+      "baseline": "fbbb2849cc900b94c2f52b8a172e34715f000034eaee67904e8e09689661274b"
+    },
+    {
+      "path": "charging_socket_vision/pnp_live_test_20261023_M07DN5/pnp_live_rgb_v3/live_core.py",
+      "sha256": "d57cd048221195e45a0b927105f206514b0c0e17adea86bf8348e9655b0fae71",
+      "baseline": "76a2ccff796321608b49253f98ea9fee6538b2bbb1a46cc896f319b02d3d0e4d"
+    },
+    {
+      "path": "charging_socket_vision/pnp_live_test_20261023_M07DN5/pnp_live_rgb_v3/ring_baseline.py",
+      "sha256": "578f3c1656d73b81f45fe905d56fe1fe04f40be73504bcefd3453613db79a518",
+      "baseline": "d9bcfc2a5fd841a7da8c4f7c7431730d0c11a13158cd48b1e0448976c05a782d"
+    },
+    {
+      "path": "charging_socket_vision/pnp_live_test_20261023_M07DN5/pnp_live_rgb_v3/ring_refinement.py",
+      "sha256": "ef3f1caf4afaede2693e073e239b01d6c0cc47e14b7c06dc29b494ba8bae6222",
+      "baseline": "efc41f946708586d70277d3e235462919f40e756a2e7790cf17090fdfa90340a",
+      "adaptation": "Normalize source whitespace."
+    },
+    {
+      "path": "charging_socket_vision/pnp_live_test_20261023_M07DN5/pnp_live_rgb_v3/run_live.py",
+      "sha256": "9e1bc1dc8eedab6c124ecd8b4a44dac8ed843f40744f151f2ecc21bc9aeffd95",
+      "baseline": "6d2d94e64c59aff389956298f8badd11151ae16718a75763b3145c8642291e66"
+    },
+    {
+      "path": "charging_socket_vision/pnp_live_test_20261023_M07DN5/pnp_live_rgb_v3/socket_pnp.py",
+      "sha256": "f99eb7fa4210c66bb6c5383edafc51db4cffbf2cec839340ebb4742d39d293f6",
+      "baseline": "0f20ec364810097427ee14ec6642f4984d7044579b59a99bb1773d33aeda9d94",
+      "adaptation": "Normalize source whitespace."
+    },
+    {
+      "path": "charging_socket_vision/pnp_v3_pose_bridge.py",
+      "sha256": "17caa24a69cab494ab56dbf825c733b05643bab76e7751c1c8fa04a13c5bc0b2",
+      "baseline": "c33d2c4bf3a2d6e1bb864fad5e8d4317842c8605c04503b6ecfaae0861f64a4d"
+    },
+    {
+      "path": "charging_socket_vision/realtime_socket_pose.py",
+      "sha256": "32be16562ddd71cf054b0632cc994eac9a8297ea2a75b44b1e405aa61dc9bc93",
+      "baseline": "2a26d04cf94412a957510f7a1657a834f3ccc3bf66d0574513ff504b87bb30b3"
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/depth_region.py",
+      "sha256": "d7d714bcc4fbed851ba229f684bcd7eed3d89938361222b43fd6d8ea8b67d68a",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/flat_seed.py",
+      "sha256": "b5074ed003fbe6d4030e9f4ebe8bfe83f0e9a116eaaee4b8203d81bf21c4c97b",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/hybrid_region.py",
+      "sha256": "b158ad3058a47ee208bd5f892e193d82e43f01560b636864b56d41b573ec10ed",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/mouth_region.py",
+      "sha256": "35a7334139dcb1dd9e8411d2f23449d2163977789c853a0c3769d61eb96a5dc3",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/profile_plane.py",
+      "sha256": "ca13d841dd0a0d6329940da6872dd3bbf369d08a9793c36b46662361d90855d1",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/projected_region.py",
+      "sha256": "c76cf794a69357732838c90ea663f049fa6d7e77c7b424fb627c054096d80751",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/scan_hint.py",
+      "sha256": "3846b0782231531fca360e48f80fc76d455dc381ffcf5251039933db1d7b26f1",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/socket_pose.py",
+      "sha256": "7623334bb4e1db3e779c103ad210cd29cd48f6bde16c21d452663fcfa8a4ac13",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/view_evidence.py",
+      "sha256": "258a91127d2c289e864e0dcfae427ee08020bcb8cc18ca47d349d6f2f6d483cd",
+      "baseline": null
+    },
+    {
+      "path": "charging_socket_vision/test_vision_1217/view_signal.py",
+      "sha256": "d30fd7f24ed5ad2ded4e321b3c2992a9e94ce8fc4ca4d3d27bf976b5907ff1ad",
+      "baseline": null,
+      "adaptation": "Require a locally configured camera serial, reject missing or mismatched identity."
+    },
+    {
+      "path": "nova2_tools/charge_robot.sh",
+      "sha256": "fadeb01799a2540cc04d38d6d7d2cf2c3c9996c916fd2818352446d152e79b5e",
+      "baseline": "40f4ae9873755d8938d9603a2e6c1cba1096d6ddefd1ae7b6914fc24dc9df322"
+    },
+    {
+      "path": "nova2_tools/charge_startup_checks.py",
+      "sha256": "f8dcc89df899192b8df7867703c832f24036dda4325a2efdb547c6ee37b78b18",
+      "baseline": "dc34766827cdafed5ad3d5422e2999cc89024b5887a568140c09cf112808e7a5"
+    },
+    {
+      "path": "nova2_tools/charge_workflow_state.py",
+      "sha256": "40495a77a5f00ff0a820b786cfefc71f43bc06dede4b1c35f6f34177257cf94d",
+      "baseline": "d03ad253432acdb9154c39b95044d3cd3d146ff2edf711fbf603c107f4ea80e6"
+    },
+    {
+      "path": "nova2_tools/disconnect_arm.py",
+      "sha256": "61e1614043a9a1482519dbc904ce4f53d35a64758b345635dd01665b9b08f6b3",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/execute_pending_trajectory.py",
+      "sha256": "d9cea19f18c8f8cace6509a96cadefafd9799a9a4c52efc096033c402142174e",
+      "baseline": "9c12bde985a06013d02698c257e49e56a5b520bea6b108ab59c0700de085d6a3"
+    },
+    {
+      "path": "nova2_tools/freeze_pnp_v3_target.py",
+      "sha256": "de7da1715ef7b99340c8f2f41a200dd950dfa6c18c4e86b40b39ff6c0a9c7ec5",
+      "baseline": "179ce54b45ee17e04ba1dcab7b49b3e1d33b39489466a0a3c75b0b6b9b05f80e"
+    },
+    {
+      "path": "nova2_tools/gun_pose_validation.py",
+      "sha256": "20a832055d6b003fd55ff028aa382aaaf71643a31338210bc981b68a751e133f",
+      "baseline": "62311371c6d9f460c34031b84f037685caed36ff1cb903ef42856b603df9e04a"
+    },
+    {
+      "path": "nova2_tools/insert_back.py",
+      "sha256": "4d50171e3e7d62e22932190e102a105b00982b6f31208f081fe0111c945c0235",
+      "baseline": "0f64f7783153d68fc7d5ced9543727b5aa400c1f96abf69835c13c901af0ace2",
+      "adaptation": "Normalize source whitespace."
+    },
+    {
+      "path": "nova2_tools/insert_execute.py",
+      "sha256": "2bc41f341826c4c4da27269cd41af878823d4224ae7f4e03bd6f06ffd36845c7",
+      "baseline": "e311c85a1f1398c97bfea7bbc3d3d185a5014dba05de40773f61e7a178d8c0f3"
+    },
+    {
+      "path": "nova2_tools/insertion_runtime.py",
+      "sha256": "54320ec2ed34f7ddb8a796fb32ec9465dcab67f912c175a0f468a46ecb5fc04f",
+      "baseline": "cfd40e5048ff54d51d411752a6f2685807deb5953d0f1a02db25fab428ed3dbc"
+    },
+    {
+      "path": "nova2_tools/observe.py",
+      "sha256": "43cf44cf7fd9adcd9cff4be7d105b29f16396dd27a6320c1724cb0773ba2a933",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/panel_steps.py",
+      "sha256": "88d23d2bb23fb6ef925c3e94a1ba51d485b552bed9173c41f9284f99dba54598",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/plan_camera_pre_align_nearest_ik.py",
+      "sha256": "570fdc52def132c5d00b15db777dd272860a4d0e22fe068fefd2e5471a6c07ed",
+      "baseline": "de5c647644ab3125b17e79c3c700765b8e23035b7de3ff754e51ac6216ddc4d2"
+    },
+    {
+      "path": "nova2_tools/plan_charging_gun_prepose.py",
+      "sha256": "9379eedefbde9d790fff566604f37eb24808664d858cac47dd9909be62e9a6c5",
+      "baseline": "436fbde81f2e64f5197617ff250753a18e8bb9b27015b3391f3caf57382c3bb7"
+    },
+    {
+      "path": "nova2_tools/plan_flow_guard.py",
+      "sha256": "2a81a33531aff50fcf093d4245e930f2bb6a52da51d80561ac93a37884680f10",
+      "baseline": "860001b16d351f93933678fd2463ed316ebcb55f38b168127b3bfabfbdec9e57"
+    },
+    {
+      "path": "nova2_tools/plan_insertion_cartesian.py",
+      "sha256": "652bbe7d1c6ffd5d167a3646bc8e2cd04046e7bcbcd29482257aed73f86e04ac",
+      "baseline": "3205d5ef0cd702fd4a424bf4784d1b19cecdc63aede27e0d831994ec36e3b179"
+    },
+    {
+      "path": "nova2_tools/prepare_insertion_target.py",
+      "sha256": "35737673417f0d2f78371387a39145ec784e3587bcfe7b72255b1b1b69918f05",
+      "baseline": "820b59d5e8dfc7678331ee7c34bd8ed3e2ed178db90a61317405080ec4ede991"
+    },
+    {
+      "path": "nova2_tools/retract_inserted.py",
+      "sha256": "dc7ee41756408176ae01f2f6ac4b41b03875a065ccb4381698574238cba8f2ee",
+      "baseline": "cd179553c4628946716e32100a3b5324db217ea888a98e195673b23995301e4f"
+    },
+    {
+      "path": "nova2_tools/return_to_initial_pose.py",
+      "sha256": "6b278584aa6f6326ed0c003d2a465a202f1acb86769e4daca65364329e7c1878",
+      "baseline": "d3fd4db25c5a6abdbe41251c37a50b6cf0942b5bb493732eb668fad888a5d10f"
+    },
+    {
+      "path": "nova2_tools/scan_home.py",
+      "sha256": "b2202817d35efee153d513c8e47fef1ac79a9dcab0151888978a0b73c9c5391f",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/stable_pose_selection.py",
+      "sha256": "f771471c0142062bf0c2af11c70a972a8f5cdd0bb834b1e5a852267b896a66ad",
+      "baseline": "2d084a70ed4cfb9204098ed4e84f22bce71bbb2e0afb4e489d55dd6679046de5"
+    },
+    {
+      "path": "nova2_tools/view_gate.py",
+      "sha256": "104bd60758a25117b33089cfbcdcb05420c64bb0362b6eff07041d1f9ad6d57d",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/view_path.py",
+      "sha256": "e3bc98e4f3f95a47fc382caafde22d46d7aede7aaa854cae58b382796763959c",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/view_scan.py",
+      "sha256": "15b3d53b0d0f3a198439045ab23ea7680d0ce942cb25cfe7a9556c343a1e46e6",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/view_trial.py",
+      "sha256": "fa8d079ef8c8cfdbbd6fd2a8ee5993887c946a668c269671f041912f5dad6eae",
+      "baseline": null
+    },
+    {
+      "path": "nova2_tools/workflow_progress.py",
+      "sha256": "691a149004c5f27c0248928be61bd4eaa51d9c365c120ec0e7facbb7f864a544",
+      "baseline": "01425f2f0012117dc5b6c02af7ce715e5a24285e19f03e8180984ed7090ea756"
+    }
+  ]
+}

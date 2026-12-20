@@ -1,5 +1,7 @@
 # Arm and vision workflows
 
+**Version scope** — This page describes the November 9 originals. See the [December Jetson workflow](../patches/jetson/README.md#english) for linked panel confirmations, observation and preview.
+
 [中文](ARM_WORKFLOWS.md) · [English](ARM_WORKFLOWS.en.md) · [首页 / Home](../README.en.md)
 
 These paths describe the recovered originals in `robot_originals/nova2_tools/`, not current hardware acceptance. For commands, see [How to use](HOW_TO_USE.en.md).

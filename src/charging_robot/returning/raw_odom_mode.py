@@ -9,6 +9,7 @@ from charging_robot.control.control_causes import recording_block_reason, contro
 from charging_robot.returning.route_cycle import CycleError, near
 from charging_robot.returning.pose_aware_reverse import PoseAwareReversePursuit
 from charging_robot.returning.offline_reverse import wrap
+from charging_robot.navigation.station_parking import ParkingCheck
 
 SOURCE='raw_driver_odom_measurements_v1'
 def key(value):return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
@@ -57,7 +58,11 @@ class RawTracker:
         old=self.latest
         if old:
             dt=stamp-old['source_stamp'];dr=received-old['received_at']
-            if not 0<dt<=.25 or not 0<dr<=.25:return self.fail('原始里程重复、倒序或失联；旧轨迹失效')
+            if dt==0:return self.fail('原始里程时间戳重复，旧轨迹失效')
+            if dt<0:return self.fail('原始里程时间戳倒退，旧轨迹失效')
+            if dt>.25:return self.fail(f'原始里程源数据间隔 {dt*1000:.1f} 毫秒，旧轨迹失效')
+            if dr<=0:return self.fail('原始里程接收时钟异常，旧轨迹失效')
+            if dr>.25:return self.fail(f'原始里程处理间隔 {dr*1000:.1f} 毫秒，旧轨迹失效')
             expected=abs(velocity[0])*dt
             if distance(pose,old['pose'])>.6*dt+.01:return self.fail('原始里程位移跳变/重置')
             dx=velocity[0]*math.cos(old['pose'][2])*dt;dy=velocity[0]*math.sin(old['pose'][2])*dt
@@ -133,9 +138,10 @@ class RawChassisSession:
     Direction failures never impersonate sensor loss. Integrity/control failures
     still block recording; no uncalibrated curvature model qualifies the path.
     """
-    def __init__(self,map_sha,start_path,logdir,snapshot,now,provider):
+    def __init__(self,map_sha,start_path,logdir,snapshot,now,provider,*,station_target=None):
         self.core=self;self.phase='outbound';self.block_reason=None;self.cycle_id=uuid.uuid4().hex;self.goal_id=uuid.uuid4().hex;self.return_goal_id=uuid.uuid4().hex;self.candidate_attempted=False;self.map_sha=map_sha;self.provider=provider
         self.scope=scope(snapshot);s=sample_now(snapshot,now)
+        self.parking=ParkingCheck(station_target,snapshot) if station_target is not None else None
         self.rejection=None;self.rejection_written=False
         self.return_rejection=None;self.return_rejection_written=False
         self.return_qualification=dict(status='pending',reason='去程尚未完整到达并停稳')
@@ -172,6 +178,10 @@ class RawChassisSession:
         return dict(schema_version=1,source=SOURCE,frame_id='session_scoped_raw_driver_integrator',published_frame='odom_combined',cycle_id=self.cycle_id,goal_id=self.return_goal_id,scope=copy.deepcopy(self.scope),raw_samples=copy.deepcopy(self.samples),poses=poses,reverse_only=True,executable=False,map_sha_for_navigation_only=self.map_sha,samples_sha256=key(self.samples))
 
     def assess_return(self):
+        self._checked_plan()
+        return copy.deepcopy(self.return_qualification)
+
+    def _checked_plan(self):
         if self.phase=='blocked':
             self.return_qualification=dict(status='invalid_record',reason=self.block_reason)
         elif self.return_rejection is not None:
@@ -179,13 +189,16 @@ class RawChassisSession:
         elif self.phase!='outbound_stopped':
             self.return_qualification=dict(status='pending',reason='去程尚未完整到达并停稳')
         else:
-            try:check_raw_plan(self._plan())
+            try:
+                plan=self._plan()
+                check_raw_plan(plan)
             except (ValueError,KeyError) as error:
                 self.return_qualification=dict(status='ineligible',reason=str(error),code='return_plan_check')
-            else:self.return_qualification=dict(status='eligible',reason='轨迹检查通过；准备返程时仍需实时重验')
-        return copy.deepcopy(self.return_qualification)
+            else:
+                self.return_qualification=dict(status='eligible',reason='轨迹检查通过；准备返程时仍需实时重验')
+                return plan
 
-    def update(self,snapshot,map_sha,now):
+    def update(self,snapshot,map_sha,now,*,record_candidate=False):
         if self.phase not in ('outbound','arrival_check'):return
         try:
             if scope(snapshot)!=self.scope:raise CycleError('原始里程/控制会话变化，重新录制')
@@ -205,7 +218,8 @@ class RawChassisSession:
                 if quiet_since is not None and now-max(quiet_since,self.arrived_at)>=2 and snapshot.get('raw_stationary_samples',0)>=3:
                     tail=[p for p in self.samples if p['received_at']>=now-2.]
                     if tail and max(distance(p['pose'],tail[0]['pose']) for p in tail)>.01:raise CycleError('停稳尾段原始位姿不稳定')
-                    self.phase='outbound_stopped';self.assess_return()
+                    self.phase='outbound_stopped';plan=self._checked_plan()
+            if self.parking:self.parking.observe(snapshot,self,map_sha,now)
         except (ValueError,KeyError) as error:
             self._block(str(error))
             if self.rejection is None:
@@ -213,6 +227,10 @@ class RawChassisSession:
                 self.rejection['timing']=raw_timing(snapshot,now)
                 self.rejection['control']=control_evidence(snapshot)
         self.save(now)
+        if record_candidate and self.phase=='outbound_stopped' and not self.candidate_attempted:
+            self.candidate_attempted=True
+            if plan is not None:self._write_candidate(plan)
+            return True
 
     def save(self,now):
         if self.rejection is not None and not self.rejection_written:
@@ -225,21 +243,28 @@ class RawChassisSession:
         status=self.return_qualification['status']
         if self.last_phase!=self.phase or self.last_return_status!=status or now-self.last_save>=5:
             data=dict(schema_version=2,source=SOURCE,cycle_id=self.cycle_id,goal_id=self.goal_id,phase=self.phase,block_reason=self.block_reason,rejection=self.rejection,return_qualification=self.return_qualification,return_rejection=self.return_rejection,scope=self.scope,samples=self.samples,map_sha_for_navigation_only=self.map_sha,return_execution_enabled=False)
+            if self.parking:
+                data.update(station_target=self.parking.target,parking=self.parking.report,
+                            map_trace=self.parking.trace)
             tmp=self.directory/'cycle.tmp';tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n');tmp.replace(self.directory/'cycle.json');self.last_phase=self.phase;self.last_return_status=status;self.last_save=now
+
+    def _write_candidate(self,plan):
+        (self.directory/'return-candidate.json').write_text(json.dumps(plan,indent=2)+'\n')
 
     def return_candidate(self):
         self.candidate_attempted=True
         if self.phase!='outbound_stopped':raise CycleError('原始去程未完成并停稳')
-        self.assess_return()
+        # Each operator request rechecks its own independent copy, never the arrival file.
+        plan=self._checked_plan()
         if not self.return_eligible:raise CycleError('记录已完成，但暂不能返程：'+self.return_qualification['reason'])
-        plan=self._plan()
-        check_raw_plan(plan)  # Mandatory authoritative check, never a UI flag bypass.
-        (self.directory/'return-candidate.json').write_text(json.dumps(plan,indent=2)+'\n')
-        return copy.deepcopy(plan)
+        self._write_candidate(plan)
+        return plan
 
     def status(self):
         text={'outbound':'正在完整记录去程','arrival_check':'导航成功，等待原始反馈停稳','outbound_stopped':'去程记录完整，返程轨迹检查通过' if self.return_eligible else '去程记录完整，但暂不能返程','blocked':'记录失效：'+str(self.block_reason)}.get(self.phase,self.phase)
         if self.return_qualification['status']=='ineligible':text+=('：' if self.phase=='outbound_stopped' else '；暂不能返程：')+self.return_qualification['reason']
+        if self.parking and self.phase=='outbound_stopped':
+            text=self.parking.summary()+'\n'+self.parking.details()+'\n'+text
         return text+'\n原始样本 {} 点；地图仅用于去程导航。'.format(len(self.samples))
 
 class RawReturnRuntime:

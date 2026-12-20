@@ -6,11 +6,12 @@ For coding agents, start with [AGENTS.md](../AGENTS.md). This page maps implemen
 
 ## 先建立正确的项目视图 / Establish the source model
 
-本仓库有三种源码角色，不要把它们当成相互独立的最新版：
+先区分面板、现场增量、恢复基线和阅读副本。
 
 | 目录 / Directory | 角色 / Role | 改动方式 / Editing approach |
 | --- | --- | --- |
 | `src/charging_robot/` | 面板、导航桥接、实际轨迹返程与控制的维护实现 / Maintained workstation implementation | 在职责模块中改动，保留根目录兼容入口 / Edit modules, preserve compatibility shims |
+| [patches/jetson/](../patches/jetson/README.md) | 12 月机械臂、视觉增量 / Current Jetson overlay | 核对清单和派生改动，运行 `bash tests/run_jetson.sh` / Verify manifest and synthetic tests |
 | `robot_originals/` | 从原车恢复的 599 个原文件、模型与配置 / Hash-verified field snapshot | 原件与证据保持可追溯；新实现明确标为后续补丁 / Keep provenance; identify new work as a patch |
 | `arm_stack/` | 由机械臂/视觉原件整理的路径适配阅读视图 / Adapted reading view | 查看 `field-source-manifest.json` 的原件/派生哈希，不冒充原车安装 / Consult source/adapted hashes, do not call it a field install |
 

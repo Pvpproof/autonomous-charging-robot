@@ -1,28 +1,28 @@
 {
-  "source": "Public-copy source reorganization from verified published baseline; field hashes preserved as historical provenance, not a claim of byte identity or field validation of this revision.",
+  "source": "Panel sources compared with the Jetson checkout on 2026-12-20. Hashes distinguish field files from public package adaptations. The previous capture remains in the baseline commit. Arm and vision changes are listed in patches/jetson/manifest.json.",
   "files": [
     {
       "file": "src/charging_robot/ui/app.py",
-      "live_sha256": "a9e3884b012891d18a27bead1666f1046035f6726c8161f8a55ab2d1fd6fab21",
-      "published_sha256": "4732815145ea18a6cdab393c21e5172808e45b2c7e83ebfb15c4c57990415df0",
+      "live_sha256": "cac23787aac69b853178cafc3d036d5b80149a30e75c7d2aa55d284bc8a6e9f7",
+      "published_sha256": "1b8da066849ce823e61393f847499011d6d61f62615668bac31fca81c633a2cd",
       "modified_for_publication": true,
       "legacy_path": "app.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
     },
     {
       "file": "src/charging_robot/arm/arm_process_guard.py",
-      "live_sha256": "1c24416605418a50850f4fdb8d6ba6a63c821c5f2f9be2f4af52e5481944e37d",
-      "published_sha256": "1c24416605418a50850f4fdb8d6ba6a63c821c5f2f9be2f4af52e5481944e37d",
-      "modified_for_publication": true,
+      "live_sha256": "3f1de5c5c7aa14e44da041250337b31c9688a7973d3bc86583491ab04778be32",
+      "published_sha256": "3f1de5c5c7aa14e44da041250337b31c9688a7973d3bc86583491ab04778be32",
+      "modified_for_publication": false,
       "legacy_path": "arm_process_guard.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/arm/arm_tool_terminal.py",
-      "live_sha256": "fd54fcb74299d42bdab272bed573de0d73be0d0034ae8a86280a1aa80845b404",
-      "published_sha256": "7c24fc12b3e3ac9c2ff990ffb20207c023ac8063ce58ba2237c0096dfc27abab",
+      "live_sha256": "1138cc67686944171c95849f566ad3533bb4b3060334934cd17842f06e23ece3",
+      "published_sha256": "053fd7dc300ede9f4d8f2d08878451393359469afb2ab17264c4442bd95e3e00",
       "modified_for_publication": true,
-      "publication_change": "Honor explicit CHARGING_DOCKING_COMMAND without shell evaluation. Relocated to package; internal imports and repository-relative paths adapted where needed.",
+      "publication_change": "Use the configured command and the current user environment.",
       "legacy_path": "arm_tool_terminal.py"
     },
     {
@@ -43,16 +43,16 @@
     },
     {
       "file": "src/charging_robot/ui/arm_tools_ui.py",
-      "live_sha256": "7d825f5f01dfde89bde5f31dd073fa66afded49de76b7b064c74255f64985473",
-      "published_sha256": "c81a31b684fd4f22a038f7f4a32566c33b908a5ee1fdc0df9fc36b528c78964e",
+      "live_sha256": "7f9704168be8925c63efe1c948503e05526427c0da64f1f5f50ce94526ab1063",
+      "published_sha256": "be17142b71bba269709f655b609c155adb649f0a2bbd39a77933eaa28d44b484",
       "modified_for_publication": true,
       "publication_change": "Correct obsolete tooltip: releasing a tool does not create an ordinary software stop lock. Relocated to package; internal imports and repository-relative paths adapted where needed.",
       "legacy_path": "arm_tools_ui.py"
     },
     {
       "file": "src/charging_robot/ui/canvas.py",
-      "live_sha256": "1911428c96a86e36f3a68ed834d7b3f0c48b63eb488487b57a1ae6edd47504ad",
-      "published_sha256": "1911428c96a86e36f3a68ed834d7b3f0c48b63eb488487b57a1ae6edd47504ad",
+      "live_sha256": "3170005dfad72d07476f0fffb2f5f1b4814b7a49b0b104ab2cd98ac4f56abcae",
+      "published_sha256": "a31a5b4fd55b4568f910dcaaa8a70d90129ad58195b59365987474892c9d30c6",
       "modified_for_publication": true,
       "legacy_path": "canvas.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -67,24 +67,24 @@
     },
     {
       "file": "src/charging_robot/control/control_arbiter.py",
-      "live_sha256": "e1b4483614ed82ca18839de0a2b2f415112cf6615605fb70b0dddcc37d9c423e",
-      "published_sha256": "e1b4483614ed82ca18839de0a2b2f415112cf6615605fb70b0dddcc37d9c423e",
-      "modified_for_publication": true,
+      "live_sha256": "25d46b6dc68eb368bac0a06145e70e3b6b9734fe9f11aaaa1edaa8a7f3c26a6a",
+      "published_sha256": "25d46b6dc68eb368bac0a06145e70e3b6b9734fe9f11aaaa1edaa8a7f3c26a6a",
+      "modified_for_publication": false,
       "legacy_path": "control_arbiter.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/control/control_arbiter_node.py",
-      "live_sha256": "e22554d9e77c06456cecd43b862392742efcdc10ffb52a4d62d90b6a98a53319",
-      "published_sha256": "94676c14a3ed0df60b159e86fc13ebd9dfbf8ea0233f649c546854b5ac088565",
+      "live_sha256": "94501c5fad35ff9d35064fdd020bc02530873383b98185b0721d0c183f669dff",
+      "published_sha256": "c98117367d0a6a2410465ae1e6fed46580fd0b0be058180513dbba5d4fad69c4",
       "modified_for_publication": true,
       "publication_change": "Retain public EOF whitespace normalization; executable statements unchanged. Relocated to package; internal imports and repository-relative paths adapted where needed.",
       "legacy_path": "control_arbiter_node.py"
     },
     {
       "file": "src/charging_robot/control/control_causes.py",
-      "live_sha256": "3a6c07d114ee54fb5c93dd806ec6c9aef509656c0a19f97c3b23c5e8891e1755",
-      "published_sha256": "3a6c07d114ee54fb5c93dd806ec6c9aef509656c0a19f97c3b23c5e8891e1755",
+      "live_sha256": "f6dd8b1b57b18776b68ba51b78d2caf7d14fcd63a05128d758e15348fe2c261e",
+      "published_sha256": "124cd9fe459cba552e8df75501a9576187a2786435ec5c7b2abc32fc8446ebf8",
       "modified_for_publication": true,
       "legacy_path": "control_causes.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -101,9 +101,9 @@
       "file": "src/charging_robot/shared/docking_state.py",
       "live_sha256": "4fe1bb4a948c7edc3b0f99b5df2f32aec787a021bec34b1321221ffae60b5697",
       "published_sha256": "4fe1bb4a948c7edc3b0f99b5df2f32aec787a021bec34b1321221ffae60b5697",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "docking_state.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/control/driver_watchdog_bridge.py",
@@ -117,14 +117,14 @@
       "file": "src/charging_robot/control/driver_watchdog_client.py",
       "live_sha256": "0e5d3d3b809978113995f11479c9a53b74f5f7e0a31acf90d08fd34e6457fb94",
       "published_sha256": "0e5d3d3b809978113995f11479c9a53b74f5f7e0a31acf90d08fd34e6457fb94",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "driver_watchdog_client.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/shared/model.py",
-      "live_sha256": "7ce890b35cd69893fe3983f496392d9e7ff338c044ddf9118ffcd60e1df03eb4",
-      "published_sha256": "7ce890b35cd69893fe3983f496392d9e7ff338c044ddf9118ffcd60e1df03eb4",
+      "live_sha256": "35e09d6e58e1074b8c9e2209dfd46714dc774f8e6c8dd4e752c0c6500846130f",
+      "published_sha256": "0fbc1e2e62ecf390998c0a782bd75e9aee96621e71a2653b8747bede47b00ae6",
       "modified_for_publication": true,
       "legacy_path": "model.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -133,9 +133,9 @@
       "file": "src/charging_robot/navigation/nav2_pause.py",
       "live_sha256": "81f13eac84d188ce186ec491988d83b5879717a914f790c4f9cf1d95b3643689",
       "published_sha256": "81f13eac84d188ce186ec491988d83b5879717a914f790c4f9cf1d95b3643689",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "nav2_pause.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/navigation/nav2_pause_bridge.py",
@@ -147,8 +147,8 @@
     },
     {
       "file": "src/charging_robot/navigation/navigation_launch.py",
-      "live_sha256": "5ddbe4f4300dd121bdcf97007d7c0172e396cafb0194593c2860b6c9eb97f6bd",
-      "published_sha256": "c546abe6f1b810b85a0434e60b458a26ae5d420f82f80717c3dcee5eb5a70267",
+      "live_sha256": "9b3b214bf48ee00b65f2b658f2615a1a67800f2888db6444e717cc9dd519d9bb",
+      "published_sha256": "903728663d8fa1d9675f3bfd9c317128403e2e14a19c97d59039381372c91166",
       "modified_for_publication": true,
       "publication_change": "Retain existing public external Nav2/gated-driver configuration boundary. Relocated to package; internal imports and repository-relative paths adapted where needed.",
       "legacy_path": "navigation.launch.py"
@@ -165,9 +165,9 @@
       "file": "src/charging_robot/ui/navigation_status.py",
       "live_sha256": "60404759cd1b4a60ec86d0a86050bf35dd5971f728f9f501b0344263652257fe",
       "published_sha256": "60404759cd1b4a60ec86d0a86050bf35dd5971f728f9f501b0344263652257fe",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "navigation_status.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/offline_reverse.py",
@@ -189,9 +189,9 @@
       "file": "src/charging_robot/navigation/passive_map.py",
       "live_sha256": "b75e60fb510dbe43edd31da1953449f976a30f0e48a4fbaa66e7c73596ece48c",
       "published_sha256": "b75e60fb510dbe43edd31da1953449f976a30f0e48a4fbaa66e7c73596ece48c",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "passive_map.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/pose_aware_reverse.py",
@@ -205,22 +205,22 @@
       "file": "src/charging_robot/ui/power_status.py",
       "live_sha256": "871a34c0ece7656ee7ca1f51cfcf3c7f148a11138c686863b61d8c6b2a2e3622",
       "published_sha256": "871a34c0ece7656ee7ca1f51cfcf3c7f148a11138c686863b61d8c6b2a2e3622",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "power_status.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/control/process_control.py",
       "live_sha256": "e0f4a520e510c4bb32b9af663ef3e7f457b7c0e2310a7dbedddec972b7902bf8",
       "published_sha256": "e0f4a520e510c4bb32b9af663ef3e7f457b7c0e2310a7dbedddec972b7902bf8",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "process_control.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/raw_odom_mode.py",
-      "live_sha256": "5dd913b0dccedbe25b0fa75dc98b784e1025d681149d2e895b530071e3f44976",
-      "published_sha256": "0995e38c498410ed06fa55653114997a84a22fdb760d9afbc60b08ebe1738b7d",
+      "live_sha256": "c3f64e0d6c47c3742c166ce2c8f658e9ba1eae389d8b5858e8825aab8061df6e",
+      "published_sha256": "3ece8f5da9fccc9d75ac09f58d8212f87aff4c8f66c9702bef88978986f727e8",
       "modified_for_publication": true,
       "legacy_path": "raw_odom_mode.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -235,8 +235,8 @@
     },
     {
       "file": "src/charging_robot/returning/return_bridge.py",
-      "live_sha256": "de7a4f223a5911fa8e13b71a6a5733caeb3460473a6d5adc8859a65f308fa2fd",
-      "published_sha256": "f6eac4399efd7c7bcd003aeef611a52f296ee0e67db3907ca7cf85be808db2d7",
+      "live_sha256": "9e864402afda56bae558af091f92762f58ad07235b940dd62959b6504e80314b",
+      "published_sha256": "3fb59b4d88192657e09f4eafb4ed17deab63689723393591f2643c14e751d924",
       "modified_for_publication": true,
       "legacy_path": "return_bridge.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -245,17 +245,17 @@
       "file": "src/charging_robot/ui/return_hold_pad.py",
       "live_sha256": "c4c7dcc8c0d04e9107fb1ea048c8387cd1f10cd586b2a8e60a7951f090066316",
       "published_sha256": "c4c7dcc8c0d04e9107fb1ea048c8387cd1f10cd586b2a8e60a7951f090066316",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "return_hold_pad.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/return_map.py",
       "live_sha256": "b75e60fb510dbe43edd31da1953449f976a30f0e48a4fbaa66e7c73596ece48c",
       "published_sha256": "b75e60fb510dbe43edd31da1953449f976a30f0e48a4fbaa66e7c73596ece48c",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "return_map.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/return_readiness.py",
@@ -275,35 +275,35 @@
     },
     {
       "file": "src/charging_robot/control/ros_bridge.py",
-      "live_sha256": "9764d9a25c990f87a24c0a414430742ada98c4bf73d642d79957230602fbee3a",
-      "published_sha256": "53c6cc965de31c84b6151e48cca6d6ee5947639da4f57592cdc050ec6bf14e66",
+      "live_sha256": "20c0c55ee1f5709d3cf0f60cf18888d5b91dc9d2673b2226d0d58353c1c3b389",
+      "published_sha256": "4bf45326d6a2773d0f679a603e154c5dd4f83a59a12cdcd1da8ea4e3f49e53fa",
       "modified_for_publication": true,
       "legacy_path": "ros_bridge.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": "Read alignment parameters from CHARGING_NAV2_PARAMS."
     },
     {
       "file": "src/charging_robot/returning/route_cycle.py",
       "live_sha256": "08d4fa898d50148a3ed44c48a1551a794d49dde8b48c38322f52890a9af12a20",
       "published_sha256": "08d4fa898d50148a3ed44c48a1551a794d49dde8b48c38322f52890a9af12a20",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "route_cycle.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/control/run_lease.py",
       "live_sha256": "5f0640ff619ef28b37f1f2491d1ccc018f1d8b99dab951f79bdf4101a3e631c1",
       "published_sha256": "5f0640ff619ef28b37f1f2491d1ccc018f1d8b99dab951f79bdf4101a3e631c1",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "run_lease.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/runtime_provenance.py",
-      "live_sha256": "d870b6df5f669db25ee43dcf65212e0aa5a2f4976710020dcf729e9a0adf7d69",
-      "published_sha256": "d870b6df5f669db25ee43dcf65212e0aa5a2f4976710020dcf729e9a0adf7d69",
-      "modified_for_publication": true,
+      "live_sha256": "a14d90a0d9027e4bcf01ff885c3bdde78ca067b3ce46868fd127a4a63f97a8a5",
+      "published_sha256": "a14d90a0d9027e4bcf01ff885c3bdde78ca067b3ce46868fd127a4a63f97a8a5",
+      "modified_for_publication": false,
       "legacy_path": "runtime_provenance.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/session_revalidation.py",
@@ -323,11 +323,11 @@
     },
     {
       "file": "src/charging_robot/control/stop_recovery.py",
-      "live_sha256": "96be2d70123a29f50158f112674724cb5e14f81c46521279233d243ceb43531d",
-      "published_sha256": "96be2d70123a29f50158f112674724cb5e14f81c46521279233d243ceb43531d",
-      "modified_for_publication": true,
+      "live_sha256": "5466be8c12cda5c678f92d0fb75ec0947f6b4544962f54fb34af568ee2419cd5",
+      "published_sha256": "5466be8c12cda5c678f92d0fb75ec0947f6b4544962f54fb34af568ee2419cd5",
+      "modified_for_publication": false,
       "legacy_path": "stop_recovery.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
     },
     {
       "file": "src/charging_robot/returning/supervised_draft.py",
@@ -341,9 +341,97 @@
       "file": "src/charging_robot/ui/teleop.py",
       "live_sha256": "c417acc850e621758bc6662c1c41c3548adc0c6402a6b97bfad76072e00b159c",
       "published_sha256": "c417acc850e621758bc6662c1c41c3548adc0c6402a6b97bfad76072e00b159c",
-      "modified_for_publication": true,
+      "modified_for_publication": false,
       "legacy_path": "teleop.py",
-      "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
+      "publication_change": ""
+    },
+    {
+      "file": "src/charging_robot/ui/assist_ui.py",
+      "legacy_path": "assist_ui.py",
+      "publication_change": "Relocated into charging_robot with package imports.",
+      "live_sha256": "5b837e9d8ea7dad09c57bc5a7cc613b907d99c00de05306be959fd3bbb4b17e0",
+      "published_sha256": "bf51e45bdea33d042499b96360e6c0cab09dd654d5afdfda063cd3111b279ab1",
+      "modified_for_publication": true
+    },
+    {
+      "file": "src/charging_robot/ui/camera_page.py",
+      "legacy_path": "camera_page.py",
+      "publication_change": "",
+      "live_sha256": "85bc41fa0e3250af90523de0c83f10d91834ff36898a19fe88f4720f8dca19c7",
+      "published_sha256": "85bc41fa0e3250af90523de0c83f10d91834ff36898a19fe88f4720f8dca19c7",
+      "modified_for_publication": false
+    },
+    {
+      "file": "src/charging_robot/navigation/localization_assist.py",
+      "legacy_path": "localization_assist.py",
+      "publication_change": "Relocated into charging_robot with package imports.",
+      "live_sha256": "2c3553cd07dd9190e14398ba97e88b937ee5adf2a9e4c40146f225f961ef745c",
+      "published_sha256": "16eb7c8896d2afb45a2a07fd80de482933ae832b46666b361442165a2210bb7d",
+      "modified_for_publication": true
+    },
+    {
+      "file": "src/charging_robot/navigation/station_parking.py",
+      "legacy_path": "station_parking.py",
+      "publication_change": "",
+      "live_sha256": "bc948d25d61147b02dd6a0b66d667d0e12988947fdea200fc9db149e77e72142",
+      "published_sha256": "bc948d25d61147b02dd6a0b66d667d0e12988947fdea200fc9db149e77e72142",
+      "modified_for_publication": false
+    },
+    {
+      "file": "src/charging_robot/navigation/wall_band.py",
+      "legacy_path": "wall_band.py",
+      "publication_change": "Map identity and cells come from local configuration.",
+      "live_sha256": "927c5edf806ba7bfa737db443d24a1cbe0eeef50ba9d38ce5125f13f9a9775dc",
+      "published_sha256": "cadaaed04bab1fdc3dbc483a1aaf6baff30a97b33f276c384e50949cce30e761",
+      "modified_for_publication": true
+    },
+    {
+      "file": "src/charging_robot/arm/arm_approval.py",
+      "legacy_path": "arm_approval.py",
+      "publication_change": "Project log path and entry point adapted for the package.",
+      "live_sha256": "d8d645d97d1b2d075e183ee949418b32115bdd0f126d442c6c6cfacbe41414a7",
+      "published_sha256": "cfd3e5917ff7bf258fecbd4b35ee6a1fa8d02b7d000ad5ae50f78716ef663ad4",
+      "modified_for_publication": true
+    },
+    {
+      "file": "src/charging_robot/arm/arm_live_status.py",
+      "legacy_path": "arm_live_status.py",
+      "publication_change": "Resolve state under the current user home.",
+      "live_sha256": "3d563bff64f1e3f80c76480fe3ac013bbf735586b695b052ef788fffff22a8ef",
+      "published_sha256": "23e50fd93b8f09aae7673545acb276b82037b0ba47c29a24a151fc92d4c4b218",
+      "modified_for_publication": true
+    },
+    {
+      "file": "src/charging_robot/arm/view_base.py",
+      "legacy_path": "view_base.py",
+      "publication_change": "Relocated into charging_robot with package imports.",
+      "live_sha256": "f0362e6f3e8053da7129c5f266fddac097eb7013cbb999f959c4e592c59ea384",
+      "published_sha256": "d69bc67ca311aadebdd46b4a115bbd8e4d60f246c1066bd3fa8330a1847e433a",
+      "modified_for_publication": true
+    },
+    {
+      "file": "src/charging_robot/shared/json_file.py",
+      "legacy_path": "json_file.py",
+      "publication_change": "",
+      "live_sha256": "75ce44f5bfd8bb5a711333db106e7f1a38db35b2e568d8bdb1780fa7de83d569",
+      "published_sha256": "75ce44f5bfd8bb5a711333db106e7f1a38db35b2e568d8bdb1780fa7de83d569",
+      "modified_for_publication": false
+    },
+    {
+      "file": "config/navigate_charge.xml",
+      "legacy_path": "config/navigate_charge.xml",
+      "publication_change": "",
+      "live_sha256": "af8c70da135602ac776fbddea85f6bce596b10569955b3ba03bc59ec64f3d7b1",
+      "published_sha256": "af8c70da135602ac776fbddea85f6bce596b10569955b3ba03bc59ec64f3d7b1",
+      "modified_for_publication": false
+    },
+    {
+      "file": "config/navigate_map.xml",
+      "legacy_path": "config/navigate_map.xml",
+      "publication_change": "",
+      "live_sha256": "75303262184e757875d592a644c56034a344330ff646ba762ac057fd0c6c4197",
+      "published_sha256": "75303262184e757875d592a644c56034a344330ff646ba762ac057fd0c6c4197",
+      "modified_for_publication": false
     }
   ],
   "additional_project_sources": [
@@ -361,7 +449,9 @@
     "RViz configs from standard/current-user paths or explicit environment; no account-specific path",
     "Existing public Nav2, setup and gated-driver boundaries retained",
     "Public default disabled with no live authorizations",
-    "Synthetic tests only; captured recordings and evidence excluded"
+    "Synthetic tests only; captured recordings and evidence excluded",
+    "Site map and wall coordinates stay local. The navigation wall layer plugin is an external dependency.",
+    "Observation requires the paired camera serial to be set locally."
   ],
   "driver_contract_version": 2,
   "driver_publication": "Project-owned components only: native/driver-watchdog/docs/EXPORT_MANIFEST.json; manufacturer source, contextual patch and binary excluded",
@@ -375,10 +465,12 @@
     "historical_watchdog_ctest_cases": 1,
     "historical_watchdog_internal_assertions": 59,
     "field_motion_by_agent": false,
-    "source_reorganization_field_tested": false
+    "source_reorganization_field_tested": false,
+    "jetson_synthetic_cases": 16,
+    "original_source_cases": 41
   },
-  "verified_date_utc": "2026-11-08",
-  "baseline_public_commit": "41eca1be320a8689dca1db0a08ce90c92d159823",
+  "verified_date_utc": "2026-12-20",
+  "baseline_public_commit": "96cfa676cc5eeef9f000bf4dd23ed7b358b464ed",
   "license": "MIT for Pvpproof-owned files only; see THIRD_PARTY_NOTICES.md",
   "compatibility_entries": [
     "start.sh",
@@ -386,7 +478,10 @@
     "control_arbiter_node.py",
     "arm_tool_terminal.py",
     "docking_console.py",
-    "navigation.launch.py"
+    "navigation.launch.py",
+    "arm_approval.py",
+    "json_file.py",
+    "view_base.py"
   ],
   "packaging_sources": [
     {
@@ -407,7 +502,7 @@
     },
     {
       "file": "src/charging_robot/paths.py",
-      "sha256": "3acc7d8792150320a2f4c6cb221567d900be2d9d9a5274d98fb5f44d6f99e486"
+      "sha256": "927e2fcdc132af2818505fa850957836656ceea89e0d074293f536eba9473569"
     },
     {
       "file": "src/charging_robot/returning/__init__.py",
@@ -426,8 +521,11 @@
     "start.sh": "d9e93ea2c6d90ec16b701d4a5c8740dc6b5407a700fcc983486a954cff46ecac",
     "app.py": "7fa1520d8321bfef7b9d1fd2e919979c31350462f98c66ace7e832a6f3c02d9a",
     "control_arbiter_node.py": "e36d83d597ca5e0f982b5ab15006463e1303d54449d21e5a323b7f5ebea3296f",
-    "arm_tool_terminal.py": "767e0db5ca0f547a8840fd1b12d297ed5aaad6829da20cf6e81452bc03f286dd",
+    "arm_tool_terminal.py": "aa9c381d15f7d5e699415c4e3a2af23e4e78cae0c20e90fd799c23fb015035da",
     "docking_console.py": "f3c9239e4e950c7143337ecbca46905e39c70f63c244df3516bfcf2e8ba1c105",
-    "navigation.launch.py": "652e09c1ac9156f3ac9fea290ee17ceecb9d1c1b3eabb8a5ef9021e01f744b08"
+    "navigation.launch.py": "652e09c1ac9156f3ac9fea290ee17ceecb9d1c1b3eabb8a5ef9021e01f744b08",
+    "arm_approval.py": "7fc2f7d49be659ef4a451f49eb308d89f2349b93608d7aa8522fa1cc03967dc5",
+    "json_file.py": "49e04140ece9027969612576f28cb2c7c0be079b652dbef1bbdff7db35d5b03a",
+    "view_base.py": "c4e53bce0443268c24254fc7befe6cf8ba61a2f34d416f3a5f9f8c4c45b292b6"
   }
 }

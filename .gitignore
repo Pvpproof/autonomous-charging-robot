@@ -6,6 +6,8 @@
 /config/*
 !/config/return_commissioning.json
 !/config/README.md
+!/config/navigate_charge.xml
+!/config/navigate_map.xml
 /SHA256SUMS
 *.log
 *.jsonl
@@ -51,6 +53,7 @@ htmlcov/
 
 # External gated driver and locally built relay
 /driver-overlay/
+/wall_overlay/
 /raw-odom-tools/
 /native/build/
 

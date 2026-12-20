@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## 2026-12-20 · Jetson
+
+- 面板新增相机页、机械臂连接和使能管理、锁定状态与停车反馈诊断。 / The panel now shows camera overlays, arm connection and enable controls, lock state and parking diagnostics.
+- 雷达辅助定位、充电点限速和到站偏差报告。 / Added lidar-assisted pose preview, station approach limits and stopping error reports.
+- 联动 test 最多换一次观察位置，停稳后再运行 ICP。V3 可重新检测七孔。插入须独立确认。 / Linked test permits one observation move, resumes ICP at rest and can reacquire the seven V3 features. Insertion has its own confirmation.
+- [47 个增量文件及离线组装 / 47-file overlay and offline assembly](patches/jetson/README.md) · [验证与限制 / Evidence](docs/VALIDATION.md)
+
 ## Unreleased — 2026-11-08
 
 - 精简双语首页，增加原创机器人模块 SVG 与明确证据图例；保留 test/home 流程图到折叠区，逐步流程归入文档。 / Refresh bilingual home pages with original evidence-labeled SVGs and preserved collapsible test/home diagrams; move detailed steps to guides.

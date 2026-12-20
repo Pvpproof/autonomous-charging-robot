@@ -1,5 +1,7 @@
 # How to use
 
+**December 20 panel** — Use the [December Jetson workflow](../patches/jetson/README.md#english) with the matching tools. The original recovery utility alone restores November and cannot provide the linked panel workflow.
+
 [中文](HOW_TO_USE.md) · [Home](../README.en.md) · [Agent entry](../AGENTS.md) · [Development](DEVELOPMENT.md)
 
 ## 1. Get the repository
@@ -59,17 +61,19 @@ bash start.sh
 
 See [raw odometry and driver integration](RAW_ODOM_RETURN.md) for relay build instructions and the base interface. Public configuration is `disabled` and `commissioned=false`; use a configured, accepted runtime installation for motion. A boolean change does not supply missing drivers or parameters.
 
+For the linked workflow, set `CHARGING_CAMERA_SERIAL` in the launching environment to the identity of the calibrated camera. See [Nav2 and local configuration](DEPLOYMENT.en.md).
+
 ### Map, outbound and return
 
 1. **Maps/targets:** load or import a map and select a charging point. To create one, click “点击地图新增充电停靠点”, specify the stopping pose and heading, then “保存点位”. Remapping is optional and needs real sensor feedback.
-2. **Connect/localize:** click “连接底盘与雷达” and “启动定位与导航”. Mark the actual pose with “设置初始位置”; once localization is ready, click “应用初始位置” and check lidar/map alignment.
+2. **Localize** — After connecting the base and lidar, start localization. Use “雷达辅助定位” to preview a pose from a rough position and heading. Check scan alignment before applying. Manual marking remains available.
 3. **Outbound:** click “去程：充电点”, or set a map goal and click “去程：地图目标”. Recording starts automatically. Wait for arrival, standstill and a completed record. “停止去程” cancels outbound and does not create a complete return route.
 4. **Return:** retain the same raw-odometry session and remain at the recorded endpoint. Click “开始返程” once and confirm; holding a button is unnecessary. “停止返程” or “停止底盘” cancels the base task. Re-record after restarting/resetting the base odometry.
-5. **Optional arm tools:** arrival does not start them. Click `charge_robot test` or `charge_robot home` independently and follow the terminal. After ending the tool and verifying the arm is stowed, click “已收拢，释放底盘” before base motion. Arm success is not required to retain a completed outbound route.
+5. **Arm tools** — Wait for standstill and a completed route. With the base connected, panel test can move once to improve the view, align the camera and preposition the gun after one initial confirmation. Approve insertion separately. Home is a separate decision and can include withdrawal. Verify stowage before releasing the base. Arm success is optional for return.
 
 Manual control uses “开启键盘控制”: W/S forward/reverse, A/D steering, release keys to stop; finish with “停车并退出键盘”. Base stop does not stop the arm. Recorded routes do not detect new obstacles; physical operation still requires observation and an independent emergency stop.
 
-## 5. Run arm test / home independently
+## 5. November originals · Run arm test / home independently
 
 On the original robot with the originals deployed and its environment configured, invoke the commands separately:
 

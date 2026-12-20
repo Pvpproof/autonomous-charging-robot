@@ -13,7 +13,7 @@ from charging_robot.paths import PROJECT_ROOT, SOURCE_LAYOUT, source_path
 class LayoutTests(unittest.TestCase):
     def test_complete_mapping_and_project_root(self):
         self.assertEqual(PROJECT_ROOT, Path(__file__).resolve().parents[1])
-        self.assertEqual(len(SOURCE_LAYOUT), 42)
+        self.assertEqual(len(SOURCE_LAYOUT), 51)
         for old, new in SOURCE_LAYOUT.items():
             self.assertEqual(source_path(old), PROJECT_ROOT/new)
             self.assertTrue(source_path(old).is_file(), old)

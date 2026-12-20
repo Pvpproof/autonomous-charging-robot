@@ -15,13 +15,17 @@ from charging_robot.returning.session_revalidation import revalidate, runtime_id
 from charging_robot.returning.runtime_provenance import panel_identity
 from charging_robot.control.stop_recovery import motion_reset_reasons
 from charging_robot.control.control_causes import fault_detail
+from charging_robot.navigation.station_parking import speed_limit
+from charging_robot.arm.view_base import ParkingContinuity
 
 
 class ReturnBridge:
     def init_return(self):
+        self.parking = ParkingContinuity()
         self.control_owner = uuid.uuid4().hex
         self.control_sequence = 0
         self.control_mode = 'stop'
+        self.station_goal = False
         self.gui_at = None
         self.gui_map_sha = None
         self.return_runtime = None
@@ -65,6 +69,8 @@ class ReturnBridge:
                 self.known_raw_arbiter_epoch=raw_epoch
                 self.known_arbiter_instance=instance
                 self.arbiter_state = data; self.arbiter_at = time.monotonic()
+                if self.docking_hold:
+                    self.parking.arbiter(data,self.control_owner,self.arbiter_at)
                 if self.return_runtime is not None or data.get('mode')=='return' or getattr(self,'last_diagnostic_mode',None)=='return':
                     self.event('return_arbiter_output',status=data,received_monotonic_s=self.arbiter_at,received_ros_stamp=self.get_clock().now().nanoseconds/1e9)
                 self.last_diagnostic_mode=data.get('mode')
@@ -96,8 +102,16 @@ class ReturnBridge:
                 if signature!=getattr(self,'last_arbiter_guard_signature',None):
                     self.last_arbiter_guard_signature=signature
                     self.event('arbiter_guard_state',fault=data.get('fault'),graph_ready=data.get('graph_ready'),graph_reason=data.get('graph_reason'))
+                rejection=data.get('raw_odom_rejection')
+                if (isinstance(rejection,dict) and rejection.get('arbiter_timing') and
+                        raw_epoch!=getattr(self,'last_arbiter_rejection_epoch',None)):
+                    self.last_arbiter_rejection_epoch=raw_epoch
+                    self.event('arbiter_raw_odom_rejected',raw_epoch=raw_epoch,
+                        reason=rejection.get('reason'),timing=rejection['arbiter_timing'])
         except (ValueError, TypeError):
-            with self.lock: self.arbiter_state = {}; self.arbiter_at = None
+            with self.lock:
+                self.arbiter_state = {}; self.arbiter_at = None
+                self.parking.note('arbiter',time.monotonic(),None,False)
 
     def latch_software_stop(self,code,detail,now=None):
         """Stop current intent; ordinary operator/cancel stops do not latch a lock."""
@@ -305,6 +319,14 @@ class ReturnBridge:
             if self.control_mode not in ('stop', mode) and mode != 'stop':
                 # Arbiter requires a zero-output transition between owners.
                 mode, v, w = 'stop', 0., 0.
+            station_limit=None
+            if mode=='navigation' and self.station_goal:
+                station_limit=speed_limit(state)
+                if station_limit==0:
+                    self.latch_software_stop('station_pose_stale','充电点定位失效，已停止本轮去程',now)
+                    self.cancel_requested=True
+                    self.commands.put(('cancel',()))
+                    mode='stop'
             self.control_mode = mode
             self.control_sequence += 1
             packet = dict(owner=self.control_owner, sequence=self.control_sequence, mode=mode,
@@ -324,6 +346,8 @@ class ReturnBridge:
                           coordinate_mode=SOURCE if isinstance(runtime,RawReturnRuntime) else None,
                           raw_source_key=runtime.plan['scope']['source_key'] if isinstance(runtime,RawReturnRuntime) else None,
                           raw_epoch=runtime.plan['scope']['arbiter_raw_epoch'] if isinstance(runtime,RawReturnRuntime) else None)
+            if mode=='navigation' and station_limit is not None:
+                packet['station_limit_m_s']=station_limit
             if self.reset_arbiter and self.stop_reset_pending is not None:
                 self.stop_reset_pending['sequence']=self.control_sequence
             self.reset_arbiter = False

@@ -4,7 +4,7 @@ from pathlib import Path
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, GroupAction, ExecuteProcess
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, GroupAction, ExecuteProcess, SetEnvironmentVariable
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node, SetRemap
@@ -39,14 +39,24 @@ def build(context):
         params_file=os.environ.get('CHARGING_NAV2_PARAMS','')
         if not params_file or not Path(params_file).is_file():raise RuntimeError('Set CHARGING_NAV2_PARAMS to reviewed local navigation parameters')
         if Path(params_file).resolve()==(PROJECT_ROOT/'examples/nav2.placeholder.yaml').resolve():raise RuntimeError('占位文件不能用于导航')
-        nodes.append(GroupAction([SetRemap(src='/cmd_vel',dst='/charging_control/navigation'),include('nav2_bringup','bringup_launch.py',map=map_file,
-                     params_file=params_file,
-                     use_sim_time='false',slam='False',autostart='true',
-                     use_composition='True',use_respawn='false')]))
+        from charging_robot.navigation.wall_band import navigation_parameters
+        source=Path(params_file)
+        params=navigation_parameters(source,map_file,LaunchConfiguration('map_sha',default='').perform(context))
+        actions=[SetRemap(src='/cmd_vel',dst='/charging_control/navigation')]
+        if params!=str(source):
+            overlay=PROJECT_ROOT/'wall_overlay'
+            if not (overlay/'lib'/'libcharging_wall_layer.so').is_file():
+                raise RuntimeError('短墙禁行层缺失，已拒绝启动导航')
+            actions.append(SetEnvironmentVariable('AMENT_PREFIX_PATH',
+                           str(overlay)+':'+context.environment.get('AMENT_PREFIX_PATH','')))
+        actions.append(include('nav2_bringup','bringup_launch.py',map=map_file,
+                     params_file=params,use_sim_time='false',slam='False',autostart='true',
+                     use_composition='True',use_respawn='false'))
+        nodes.append(GroupAction(actions))
     else: raise ValueError('mode must be devices, mapping or navigation')
     return nodes
 
 
 def generate_launch_description():
     return LaunchDescription([DeclareLaunchArgument('mode',default_value='mapping'),
-        DeclareLaunchArgument('map',default_value=''),OpaqueFunction(function=build)])
+        DeclareLaunchArgument('map',default_value=''),DeclareLaunchArgument('map_sha',default_value=''),OpaqueFunction(function=build)])

@@ -1,5 +1,6 @@
 import math
 from PyQt5 import QtCore, QtGui, QtWidgets
+from charging_robot.navigation.wall_band import rectangles
 
 
 class MapCanvas(QtWidgets.QGraphicsView):
@@ -13,18 +14,36 @@ class MapCanvas(QtWidgets.QGraphicsView):
         self.setTransformationAnchor(self.AnchorUnderMouse)
         self.setDragMode(self.ScrollHandDrag);self.setMouseTracking(True)
         self.document=None;self.image_item=None;self.overlays=[];self.preview=None
+        self.wall_item=None
         self.mode=None;self.anchor=None;self.pan_position=None
         self.setMinimumSize(480,380)
 
     def set_document(self,doc,fit=True):
         self.document=doc
+        if self.wall_item:
+            self.scene().removeItem(self.wall_item);self.wall_item=None
         if self.image_item:self.scene().removeItem(self.image_item)
+        if doc is None:
+            self.image_item=None
+            self.draw([],-1)
+            return
         rgb=doc.rgb
         image=QtGui.QImage(rgb.data,doc.width,doc.height,rgb.strides[0],QtGui.QImage.Format_RGB888).copy()
         self.image_item=self.scene().addPixmap(QtGui.QPixmap.fromImage(image));self.image_item.setZValue(-10)
         t=QtGui.QTransform();t.translate(doc.origin[0],-doc.origin[1]);t.rotate(-math.degrees(doc.origin[2]))
         t.scale(doc.resolution,doc.resolution);t.translate(0,-doc.height)
         self.image_item.setTransform(t)
+        # The scene is already in map metres, with Y pointing down on screen.
+        band=QtGui.QPainterPath()
+        band.setFillRule(QtCore.Qt.WindingFill)
+        for x0,y0,x1,y1 in rectangles(doc.fingerprint) if doc.fingerprint else ():
+            band.addRect(x0,-y1,x1-x0,y1-y0)
+        if not band.isEmpty():
+            pen=QtGui.QPen(QtGui.QColor('#c34a09'),1);pen.setCosmetic(True)
+            self.wall_item=self.scene().addPath(band.simplified(),pen,QtGui.QBrush(QtGui.QColor(255,133,17,160)))
+            self.wall_item.setZValue(-5)
+            self.wall_item.setAcceptedMouseButtons(QtCore.Qt.NoButton)
+            self.wall_item.setToolTip('短墙向通道扩展 5 cm · 仅用于导航，原路返程不绕障')
         self.scene().setSceneRect(self.image_item.sceneBoundingRect().adjusted(-.3,-.3,.3,.3))
         if fit:self.fit_map()
 
@@ -78,7 +97,7 @@ class MapCanvas(QtWidgets.QGraphicsView):
             self.poseDrawn.emit(mode,a,b,yaw);return
         super().mouseReleaseEvent(event)
 
-    def draw(self,stations,selected,pose=None,scan=(),path=(),target=None,initial=None):
+    def draw(self,stations,selected,pose=None,scan=(),path=(),target=None,initial=None,assisted=False):
         for item in self.overlays:self.scene().removeItem(item)
         self.overlays=[]
         def line(a,b,color,width=2,dash=False):
@@ -118,13 +137,14 @@ class MapCanvas(QtWidgets.QGraphicsView):
             x,y,a=pose;c,s=math.cos(a),math.sin(a)
             corners=[(-.15,-.38),(.67,-.38),(.67,.38),(-.15,.38)]
             poly=QtGui.QPolygonF([QtCore.QPointF(x+c*u-s*v,-(y+s*u+c*v)) for u,v in corners])
-            pen=QtGui.QPen(QtGui.QColor('#16a34a'),2);pen.setCosmetic(True)
-            self.overlays.append(self.scene().addPolygon(poly,pen,QtGui.QBrush(QtGui.QColor(34,197,94,85))))
-            arrow(pose,'#15803d','底盘')
+            pen=QtGui.QPen(QtGui.QColor('#007c99' if assisted else '#16a34a'),2);pen.setCosmetic(True)
+            brush=QtGui.QColor(0,176,212,85) if assisted else QtGui.QColor(34,197,94,85)
+            self.overlays.append(self.scene().addPolygon(poly,pen,QtGui.QBrush(brush)))
+            arrow(pose,'#00607a' if assisted else '#15803d','修正预览' if assisted else '底盘')
         if target:arrow(target,'#ef4444','导航目标')
         if initial:
             x,y,a=initial;c,s=math.cos(a),math.sin(a)
             corners=[(-.15,-.38),(.67,-.38),(.67,.38),(-.15,.38)]
             points=[(x+c*u-s*v,y+s*u+c*v) for u,v in corners]
             for start,end in zip(points,points[1:]+points[:1]):line(start,end,'#fbbf24',2,True)
-            arrow(initial,'#fbbf24','初始位姿 · 配置车体轮廓')
+            arrow(initial,'#bd7700' if assisted else '#fbbf24','' if assisted else '初始位姿 · 配置车体轮廓')

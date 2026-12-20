@@ -7,6 +7,7 @@ Run from the repository root. Select a runner rather than discovering every file
 | 入口 / Entry | 内容 / Scope | 环境 / Environment |
 | --- | --- | --- |
 | `bash tests/run_local.sh` | 工作台、返程、控制、Qt、入口兼容 / Workstation, return, control, Qt, compatibility | 系统 Python + ROS 2 Humble Python 包 + GUI/数值依赖；假发布器与 offscreen Qt，无 ROS 节点 |
+| `bash tests/run_jetson.sh` | 新版配套、停车凭证和合成视觉 / Jetson overlay, parking and synthetic vision | Python + NumPy, SciPy, OpenCV, Pillow, PyYAML |
 | `bash tests/run_arm.sh` | 归档来源、几何、合成时序、有限重建、模型包装 / Provenance, geometry, synthetic timing, reconstructions, model wrappers | 系统 Python + NumPy，无 ROS 节点/相机/设备；模型启动测试使用假的 `ros2` |
 | `tests/run_isolated.sh` | ROS 桥接与驱动契约 / ROS bridge and driver contracts | 必须先隔离网络、PID、IPC 与设备；不是普通本地入口 |
 | `native/driver-watchdog` CTest | 纯 C++ 命令看门狗与模拟串口 / C++ watchdog and synthetic PTY | CMake / C++14，模拟 PTY，无真实串口 |

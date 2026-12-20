@@ -76,6 +76,15 @@ class UiTests(unittest.TestCase):
  def test_normal_state_hides_unlock_button_and_keeps_stop_button(self):
   self.w.latest['software_stop']=False;self.w.latest['motion_recovery_required']=False;self.w.update_navigation_ui();self.assertTrue(self.w.release_stop_button.isHidden());self.assertIn('停止底盘',self.w.emergency_button.text())
  def test_real_fault_exposes_specific_recovery_not_ordinary_stop_lock(self):
-  self.w.latest['software_stop']=True;self.w.update_navigation_ui();self.assertFalse(self.w.release_stop_button.isHidden());self.assertEqual(self.w.release_stop_button.text(),'处理控制故障')
+  self.w.latest['software_stop']=True
+  self.w.latest['arbiter'].update(instance_id='mock',fault='invalid/repeated odometry')
+  self.w.update_navigation_ui()
+  self.assertFalse(self.w.release_stop_button.isHidden())
+  self.assertEqual(self.w.release_stop_button.text(),'仅恢复面板')
+  self.assertIn('里程数据无效或重复',self.w.stop_note.text())
+  self.w.latest['reset_still_s']=2.
+  self.w.update_navigation_ui()
+  self.assertEqual(self.w.release_stop_button.text(),'确认解除保护')
+  self.assertTrue(self.w.latest['software_stop'])
 
 if __name__=='__main__':unittest.main(verbosity=2)

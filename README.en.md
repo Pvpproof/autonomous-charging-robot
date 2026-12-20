@@ -1,18 +1,27 @@
 # Autonomous Charging Robot for GB/T Electric Vehicles
 
-See [environment and completeness](robot_originals/ENVIRONMENT.md): 599 original files are included; system dependencies and runtime acceptance remain separate deployment steps.
-
-**2026-11-09 field-source recovery:** Original charge_robot, ICP, V3, startup and project simulation files have been retrieved read-only and supersede the reconstructed implementations. See [provenance and scope](arm_stack/README.md). At the owner’s request, [robot_originals](robot_originals/README.md) now includes the exact originals, vendor dependencies and this robot’s calibration with a layout-preserving copy tool. No device execution occurred.
-
-**A ROS 2 / PyQt5 R&D workstation combining mobile navigation, visual localization, arm insertion and recorded-route return for GB/T charging interfaces.**
-
 [中文](README.md) · [How to use](docs/HOW_TO_USE.en.md) · [Agent entry](AGENTS.md) · [Documentation](docs/README.md) · [Deployment](docs/DEPLOYMENT.en.md) · [Testing](docs/TESTING.en.md)
 
-Break the journey from reaching a charging point to locating the socket, staged docking and returning to origin into observable, independently operated and tested modules. Navigation, return and visual pre-docking have historical field evidence; the current public copy still needs end-to-end acceptance. Unattended electrical charging and standards certification are unverified.
+A ROS 2 / PyQt5 workstation for GB/T charging research. It combines mobile navigation and recorded-route return with a Nova2 arm, a depth camera, ICP and seven-feature PnP.
 
-![Robot and core modules with historical field, offline, pending and missing status colors](docs/assets/robot-overview.en.svg)
+**December 20, 2026** · [Jetson sources and assembly](patches/jetson/README.md#english) · [Validation](docs/VALIDATION.md) · [Changelog](CHANGELOG.md)
 
-Green means historical field records or user reports; blue means hardware-free software checks; amber means current hardware validation pending; gray means missing integration. This is not live device status. [Evidence and limits](docs/VALIDATION.md)
+- **Base** — Preview lidar-assisted localization, limit approach speed near the station and review stopping position and heading.
+- **Vision** — Inspect ICP points, V3 features and axes in the same view. If the home view fails, the linked workflow can move once and measure again after standstill.
+- **Operator controls** — Connect, enable, disable and disconnect the arm from the panel. Docking, homing and recorded return remain separate decisions.
+
+![Offline panel with two synthetic charging targets](docs/assets/panel-offline.png)
+
+*Offline screenshot with a synthetic map. The public configuration disables base motion by default. This supervised research system has no unattended charging acceptance or GB/T certification.*
+
+<details>
+<summary>System modules and historical validation</summary>
+
+![Robot modules and evidence categories](docs/assets/robot-overview.en.svg)
+
+The diagram shows historical evidence. See [validation notes](docs/VALIDATION.md) for scope.
+
+</details>
 
 ## Key technologies
 
@@ -20,7 +29,7 @@ Green means historical field records or user reports; blue means hardware-free s
 | --- | --- | --- |
 | Base navigation | Nav2 and a shared map panel navigate to a charging point while recording a complete outbound route. | Historical field use; drivers, maps and navigation parameters are external. |
 | Visual localization | Coarse ICP followed by stable V3 RGB PnP provides camera alignment and gun prepose targets. | Successful stage logs exist; they do not establish insertion success. |
-| Arm insertion | A frozen cycle target links camera alignment, gun prepose and 75 mm Cartesian insertion planning. | The original target is 75 mm with per-motion confirmation; this published bundle has not been retested on hardware, and historical insertion timed out. |
+| Arm insertion | Each cycle binds the visual target to alignment, a 50 mm prepose and 75 mm linear insertion planning. | Final insertion needs separate approval. Joint arrival cannot confirm contact force, latching or charging. |
 | Recorded-route return | Reversed measured poses within one raw-odometry session guide return instead of timed velocity replay. | User-reported success on earlier versions; current revision pending, with no new-obstacle detection. |
 | Control and diagnostics | One velocity arbiter, backend leases, fresh feedback and cancellation state coordinate command sources. | Synthetic and offline Qt regression; independent emergency stop remains necessary. |
 | Model and planning | Explicit models and execution-disabled MoveIt wrappers support model and planning inspection. | Original Nova2 models, MoveIt, execution adapter and project simulation are included; runtime acceptance is pending and the separate Gazebo package is absent. |
@@ -41,7 +50,7 @@ Read the [deployment guide](docs/DEPLOYMENT.en.md) and [robot recovery guide](do
 
 1. **Preview:** extract the repository, install system Python with PyQt5, NumPy, Pillow and PyYAML, then run `bash start.sh --offline` from its root.
 2. **Prepare hardware:** follow the [environment notes](robot_originals/ENVIRONMENT.md) for ROS 2 Humble, camera and drivers; use the [recovery guide](docs/本车恢复说明.md) for the original arm files, template and calibration. Public configuration disables hardware motion by default.
-3. **Operate the panel:** load a map/target → connect and localize → apply the initial pose → start outbound with automatic recording → click to return after completed arrival. Invoke `test` and `home` separately through their terminals.
+3. **Operate the panel** — Select a map and station, verify localization and start the outbound trip. After standstill and recording, choose return or operate the arm. Linked operation needs the [matching overlay](patches/jetson/README.md#english) and local camera identity.
 4. **Arm and simulation:** use `charge_robot test` / `charge_robot home` on the configured original robot; use `charging_dock_sim` for the separate MoveIt/RViz planning demo. Commands are in the [complete usage guide](docs/HOW_TO_USE.en.md).
 
 **For another coding agent:** start with [AGENTS.md](AGENTS.md), then the [development guide](docs/DEVELOPMENT.md). They map source ownership, originals versus adapted copies, compatibility entries, focused tests and current validation limits without requiring chat history.
@@ -65,7 +74,7 @@ flowchart LR
   B --> C[Navigate and record]
   C --> D[Arrive completely and stop]
   D --> E[User chooses]
-  E --> F[test with stage confirmations]
+  E --> F[Panel test]
   E --> G[Independent home]
   E --> H[Click to return]
   H --> I[Recorded origin]
@@ -100,24 +109,26 @@ flowchart TB
 <details>
 <summary>test: ICP → camera alignment → V3 → prepose → insertion</summary>
 
-Included implementation path; each motion requires confirmation. `test` does not automatically home or return the base.
+With the base connected, the first panel confirmation covers up to one observation move, alignment and gun prepositioning. Required checks can stop the process at any stage. Standalone operation retains staged prompts. Neither mode starts Home or base return automatically.
 
 ```mermaid
 flowchart TD
-  T[charge_robot test] --> S[New cycle, environment and RViz]
-  S --> C[Fresh feedback and stable ICP]
-  C --> CP[cam-plan: camera alignment]
-  CP --> EC[Confirm, check state/start and execute]
-  EC --> V[Successful execution: stop ICP and switch to V3]
-  V --> F[Stable V3 and frozen cycle target]
-  F --> G[gun-plan: 50 mm prepose]
-  G --> EG[Confirm, execute and verify actual endpoint]
-  EG --> I[insert-plan: 75 mm Cartesian path]
-  I --> EI[Confirm insert-go and verify arrival]
-  EI --> DONE[test cycle ends]
+  A[Confirm linked test] --> B{Stable ICP at Home}
+  B -->|Yes| C[Plan and execute camera alignment]
+  B -->|No| D{Unique direction and valid path and clearance}
+  D -->|No| X[Stop for operator review]
+  D -->|Yes| E[Move once and repeat ICP at rest]
+  E -->|Locked| C
+  E -->|No lock| X
+  C --> F[Stable seven-feature V3 pose]
+  F --> G[Preposition gun and verify endpoint]
+  G --> H[Plan 75 mm insertion]
+  H --> I{Approve insertion}
+  I -->|Approved and checks pass| J[Execute and verify joint arrival]
+  I -->|Cancel| X
 ```
 
-[逐步说明 / Step-by-step guide](docs/ARM_WORKFLOWS.en.md)
+[December panel workflow](patches/jetson/README.md#english) · [November originals](docs/ARM_WORKFLOWS.en.md)
 
 </details>
 <details>
@@ -169,6 +180,7 @@ The bundle includes the original model launch, Nova2 URDF/SRDF/meshes, MoveIt co
 | Path | Contents |
 | --- | --- |
 | `src/charging_robot/` | Six packages: `ui`, `navigation`, `returning`, `arm`, `control`, `shared` |
+| [patches/jetson/](patches/jetson/README.md#english) | December arm and vision overlay, checksums and offline assembly |
 | [robot_originals/](robot_originals/README.md) | 599 field-original files, calibration/template, DOBOT dependencies, hashes and restoration tool |
 | [arm_stack/](arm_stack/README.md) | Source reading view derived from arm, vision and simulation originals, with provenance |
 | [native/](native/driver-watchdog/README.md) | Owned raw-odometry relay, command watchdog and PTY tests |
@@ -176,7 +188,7 @@ The bundle includes the original model launch, Nova2 URDF/SRDF/meshes, MoveIt co
 | [config/](config/README.md) · [examples/](examples/nav2.placeholder.yaml) | Disabled public configuration and a navigation-rejected placeholder |
 | [tests/](tests/README.md) | Workstation regression, synthetic archive tests and separately isolated ROS integration |
 
-Original `start.sh`, `app.py`, `navigation.launch.py` and other compatibility entries remain. The [source mapping](docs/source-layout.json) is unchanged.
+The original launch entries remain. The [source mapping](docs/source-layout.json) includes preview, localization and parking checks.
 
 ## Validation and licensing
 

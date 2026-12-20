@@ -25,22 +25,22 @@ class StopRecoveryBridge:
         self.event('stale_tool_hold_cleared_for_panel_recovery',motion_enabled=False,
                    operator_confirmed_clear=True,automatic_resume=False)
 
-    def release_stop(self):
+    def release_stop(self,*,panel_only=False):
         with self.lock:
             now=time.monotonic();s=self._snapshot(now)
+            if self.stop_reset_pending is not None:raise ValueError('正在等待底盘就绪确认')
             # Reset standstill evidence is based on all recent feedback, rather
             # than time since a navigation goal that may never have existed.
             s['stationary_s']=self.stop_observation.duration(self.stop_observation.first)
             reasons=motion_reset_reasons(s)
             self.manual=False;self.manual_target=(0.,0.);self.manual_stop_pending=False
             self.motion_recovery_required=True
-            if reasons:
+            if reasons or panel_only:
                 if self.return_runtime:self.return_state=self.return_runtime.stop('人工恢复面板；旧返程不续行')
                 self.software_stop=False;self.stop_cause=None;self.reset_arbiter=False;self.stop_reset_pending=None
                 self.cancel_requested=True
                 result=dict(kind='panel_only',motion_enabled=False,reasons=reasons)
             else:
-                if self.stop_reset_pending is not None:raise ValueError('正在等待底盘就绪确认')
                 self.software_stop=True;self.return_runtime=None;self.reset_arbiter=True
                 if not getattr(self,'stop_cause',None):self.stop_cause=dict(code='reset_confirmation_pending',detail='等待底盘就绪确认',source_monotonic_s=now)
                 self.stop_reset_pending=dict(instance_id=self.arbiter_state['instance_id'],requested_at=now,sequence=None,request_id=self.control_owner+'-'+str(self.control_sequence+1))

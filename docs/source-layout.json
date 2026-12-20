@@ -40,5 +40,14 @@
   "ros_bridge.py": "src/charging_robot/control/ros_bridge.py",
   "model.py": "src/charging_robot/shared/model.py",
   "docking_state.py": "src/charging_robot/shared/docking_state.py",
-  "navigation.launch.py": "src/charging_robot/navigation/navigation_launch.py"
+  "navigation.launch.py": "src/charging_robot/navigation/navigation_launch.py",
+  "assist_ui.py": "src/charging_robot/ui/assist_ui.py",
+  "camera_page.py": "src/charging_robot/ui/camera_page.py",
+  "localization_assist.py": "src/charging_robot/navigation/localization_assist.py",
+  "station_parking.py": "src/charging_robot/navigation/station_parking.py",
+  "wall_band.py": "src/charging_robot/navigation/wall_band.py",
+  "arm_approval.py": "src/charging_robot/arm/arm_approval.py",
+  "arm_live_status.py": "src/charging_robot/arm/arm_live_status.py",
+  "view_base.py": "src/charging_robot/arm/view_base.py",
+  "json_file.py": "src/charging_robot/shared/json_file.py"
 }

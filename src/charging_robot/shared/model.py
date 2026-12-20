@@ -2,24 +2,17 @@
 import hashlib
 import json
 import math
-import os
 import shutil
 import time
 from pathlib import Path
 import numpy as np
 import yaml
 from PIL import Image
+from charging_robot.shared.json_file import write_json
 
 
 def yaw_of(q):
     return math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
-
-
-def write_json(path, data):
-    path = Path(path)
-    temp = path.with_suffix(path.suffix + '.tmp')
-    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
-    os.replace(temp, path)
 
 
 class MapDocument:

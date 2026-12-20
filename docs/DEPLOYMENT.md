@@ -1,6 +1,10 @@
 # 部署与运行边界
 
-2026-11-09 更新 / Update: 原版源码已从现场恢复，昨日重建实现已替换；本页此前“缺失/重建”状态属于历史记录。当前范围与缺项以 [恢复说明](../arm_stack/README.md) 为准。 Field originals now supersede reconstructions; older missing-source statements are historical.
+## 12 月版集成
+
+使用配套的[12 月 Jetson 工作流](../patches/jetson/README.md)。打开面板前在本机设置 `CHARGING_CAMERA_SERIAL`。雷达辅助定位使用 SciPy。外部 Nav2 参数需提供 `GridBased` 规划器。充电点行为树使用 `ChargeApproach` 和 `charge_goal_checker`，普通目标使用 `FollowPath` 和 `goal_checker`。两份行为树位于 `config/`。
+
+短墙禁行带只用于导航，依赖单独安装到 `wall_overlay/` 的 `charging_wall_layer::WallBand` 插件及本机 `config/wall_band.json`。公开包不含现场坐标、地图或标注为 Proprietary 的插件。配置包含地图指纹 `map_sha256` 和横向 5 厘米栅格段列表 `rectangles_m`，每项按左、下、右、上给出地图坐标，单位为米。未配置或地图不匹配时没有额外禁行带。定位和原路返程不使用该层。
 
 `charge_robot`、ICP/V3 与机械臂规划应用是作者自有源码；当前以 `robot_originals/` 收录的 599 个已核对原件为同车恢复来源，`arm_stack/` 为路径适配的阅读视图。原版替换了早期重建实现。面板调用独立部署的机械臂工具；源文件齐备不等于软件环境与运行已验收。实操入口见 [How to use](HOW_TO_USE.md)。
 
@@ -26,7 +30,7 @@ bash start.sh --offline
 bash tests/run_local.sh
 ```
 
-本次目录整理共176项本地测试通过（原有172项与新增4项兼容测试），覆盖记录与闭环、模型移除、后台租约、停止与取消、机械臂工具隔离、RViz目标选择及公开配置。使用合成数据、假发布器与离线Qt；本轮没有运行ROS节点或控制设备。历史ROS沙箱结果及当前验证边界见 [验证记录](VALIDATION.md)。
+11 月目录整理共176项本地测试通过（原有172项与新增4项兼容测试），覆盖记录与闭环、模型移除、后台租约、停止与取消、机械臂工具隔离、RViz目标选择及公开配置。使用合成数据、假发布器与离线Qt；本轮没有运行ROS节点或控制设备。历史ROS沙箱结果及当前验证边界见 [验证记录](VALIDATION.md)。
 
 ## 硬件环境配置
 

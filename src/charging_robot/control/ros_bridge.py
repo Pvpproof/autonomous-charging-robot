@@ -1,6 +1,7 @@
 """ROS I/O. Constructed only in online mode; no nodes are launched here."""
 from charging_robot.paths import PROJECT_ROOT
 import math
+import os
 import queue
 import threading
 import time
@@ -25,7 +26,6 @@ from tf2_ros import Buffer, TransformListener, TransformException
 from charging_robot.shared.model import yaw_of
 from charging_robot.shared.docking_state import StopObservation, readiness
 from pathlib import Path
-from ament_index_python.packages import get_package_share_directory
 
 
 from charging_robot.arm.arm_tools_bridge import ArmToolsBridge
@@ -37,6 +37,7 @@ from charging_robot.returning.return_runtime import read_alignment_tolerance, al
 
 
 from charging_robot.control.stop_recovery import StopRecoveryBridge
+import charging_robot.navigation.localization_assist as localization_assist
 
 class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, Node):
     def __init__(self,docking_hold=False, *, recovery_required=False, ros_args=None):
@@ -45,6 +46,8 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
         self.lock=threading.Lock(); self.commands=queue.Queue(); self.events=queue.Queue()
         self.init_nav2_pause()
         self.grid=None; self.grid_seq=0; self.scan=None; self.path=[]
+        self.path_end_yaw=self.path_reverse_m=None
+        self.recent_scans=deque(maxlen=5)
         self.scan_times=deque(maxlen=40); self.odom_time=0.; self.velocity=(0.,0.)
         self.pose=None; self.pose_time=0.; self.scan_world=[]; self.nodes=[]; self.graph_ready=False
         self.initial_ready=False;self.nav_ready=False
@@ -58,7 +61,7 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
         self.manual=False; self.manual_target=(0.,0.); self.manual_stamp=0.
         self.manual_stop_pending=False; self.server_active=False;self.software_stop=False;self.motion_recovery_required=False
         self.init_return()
-        self.alignment_tolerance=read_alignment_tolerance(PROJECT_ROOT/'config/nav2_ackermann.yaml')
+        self.alignment_tolerance=read_alignment_tolerance(os.environ.get('CHARGING_NAV2_PARAMS', ''))
         # Legacy zero requests are routed to a disconnected input; the arbiter owns chassis output.
         self.manual_pub=self.create_publisher(Twist,'/charging_control/legacy_zero',1)
         self.create_subscription(GoalStatusArray,'/navigate_to_pose/_action/status',self.nav_status,
@@ -143,7 +146,22 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
             try:self.map_grid_sha=grid_digest(msg)
             except (ValueError,TypeError):self.map_grid_sha=None
     def on_scan(self,msg):
-        with self.lock: self.scan=msg;self.scan_times.append(time.monotonic())
+        with self.lock:
+            self.scan=msg;self.scan_times.append(time.monotonic());self.recent_scans.append(msg)
+
+    def assist_inputs(self):
+        with self.lock:
+            state=self._snapshot(time.monotonic())
+            token=localization_assist.context(state)
+            frames=localization_assist.scan_batch(list(self.recent_scans),self.get_clock().now().nanoseconds/1e9)
+        # The mounted lidar is fixed to the chassis. No map-to-base transform is required.
+        try:
+            tf=self.tf.lookup_transform('base_footprint',frames[-1].header.frame_id,
+                                        rclpy.time.Time.from_msg(frames[-1].header.stamp)).transform
+        except TransformException as error:
+            raise ValueError('未收到雷达到底盘的安装变换，请稍后重试') from error
+        laser=(tf.translation.x,tf.translation.y,yaw_of(tf.rotation))
+        return token,state['grid'],[(m,laser) for m in frames]
     def on_odom(self,msg):
         with self.lock:
             stamp=msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
@@ -153,6 +171,9 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
             self.odom_time=time.monotonic()
             self.velocity=(msg.twist.twist.linear.x,msg.twist.twist.angular.z)
             self.stop_observation.update(*self.velocity,self.odom_time)
+            if self.docking_hold:
+                self.parking.note('odom',self.odom_time,self.get_clock().now().nanoseconds/1e9-stamp,
+                                  self.odom_frame_valid and self.stop_observation.first is not None)
     def on_power(self,msg):
         with self.lock:self.power.update(msg.data,time.monotonic())
 
@@ -161,7 +182,15 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
 
     def on_path(self,msg):
         if msg.header.frame_id=='map':
-            with self.lock:self.path=[(p.pose.position.x,p.pose.position.y) for p in msg.poses]
+            points=[(p.pose.position.x,p.pose.position.y) for p in msg.poses]
+            with self.lock:
+                self.path=points
+                if self.station_goal and self.busy and points:
+                    # Diagnostic only. Project each segment on the planned heading.
+                    angles=[yaw_of(p.pose.orientation) for p in msg.poses]
+                    self.path_end_yaw=angles[-1]
+                    self.path_reverse_m=sum(max(0.,(x-u)*math.cos(a)+(y-v)*math.sin(a))
+                                            for (x,y),(u,v),a in zip(points,points[1:],angles))
     def discover(self):
         nodes=self.get_node_names();initial_ready=self.count_subscribers('/initialpose')>0 and 'amcl' in nodes
         nav_ready=self.action.server_is_ready()
@@ -217,14 +246,23 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
                 self.tf.clear()
                 with self.lock:
                     self.grid=None;self.grid_seq+=1;self.pose=None;self.pose_time=0.;self.path=[]
+                    self.recent_scans.clear()
                     self.localization_epoch=uuid.uuid4().hex;self.pose_stamp=None;self.pose_received_at=0.
                     self.goal_status=None;self.goal_target=None;self.goal_finished_at=None;self.status='未发送目标'
             elif kind=='initial':self.set_initial(*args)
+            elif kind=='assisted_initial':self.set_initial(*args)
             elif kind=='goal':self.send_goal(*args)
             elif kind=='cancel':self.cancel()
 
-    def set_initial(self,x,y,yaw):
+    def set_initial(self,x,y,yaw,assist=None):
         with self.lock:
+            if assist is not None:
+                token,expires=assist
+                try:
+                    if time.monotonic()>expires or localization_assist.context(self._snapshot(time.monotonic()))!=token:
+                        raise ValueError('停车状态或定位地图已变化，请重新辅助定位')
+                except ValueError as error:
+                    self.event('assisted_initial_rejected',reason=str(error));return
             if self.docking_hold:return
             if self.return_active():
                 self.event('initial_pose_blocked_during_return');return
@@ -234,9 +272,10 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
         msg.pose.pose.position.x=x;msg.pose.pose.position.y=y
         msg.pose.pose.orientation.z=math.sin(yaw/2);msg.pose.pose.orientation.w=math.cos(yaw/2)
         msg.pose.covariance[0]=msg.pose.covariance[7]=.25;msg.pose.covariance[35]=.0685
-        self.initial.publish(msg);self.event('initial_pose',x_m=x,y_m=y,yaw_rad=yaw)
+        self.initial.publish(msg);self.event('initial_pose',x_m=x,y_m=y,yaw_rad=yaw,
+                                             assisted=assist is not None,map_sha256=assist[0][-1] if assist else None)
 
-    def request_goal(self,pose,request_id=None):
+    def request_goal(self,pose,request_id=None,*,station=False):
         with self.lock:
             self.return_guard()
             if self.nav2_pause_gate.phase!='idle':raise ValueError('Nav2导航已暂停或暂停未完成；不会自动恢复，请结束本轮后关闭并重开面板及定位导航')
@@ -246,7 +285,9 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
             if self.busy or self.server_active:raise ValueError('已有导航请求正在处理，请先取消或等待完成')
             self.stop_cause=None
             self.navigation_id=request_id or uuid.uuid4().hex
+            self.station_goal=station
             self.busy=True;self.status='等待目标接受';self.cancel_requested=False;self.path=[]
+            self.path_end_yaw=self.path_reverse_m=None
             self.goal_status=None;self.goal_target=tuple(pose);self.goal_finished_at=None
         self.commands.put(('goal',(*pose,self.navigation_id)))
 
@@ -259,10 +300,11 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
             with self.lock:self.busy=False;self.status='导航 Action 尚未就绪'
             self.event('goal_unavailable');return
         goal=NavigateToPose.Goal();goal.pose.header.frame_id='map';goal.pose.header.stamp=self.get_clock().now().to_msg()
-        goal.behavior_tree=str(Path(get_package_share_directory('nav2_bt_navigator'))/'behavior_trees'/'navigate_w_replanning_time.xml')
+        tree='navigate_charge.xml' if self.station_goal else 'navigate_map.xml'
+        goal.behavior_tree=str(PROJECT_ROOT/'config'/tree)
         goal.pose.pose.position.x=x;goal.pose.pose.position.y=y
         goal.pose.pose.orientation.z=math.sin(yaw/2);goal.pose.pose.orientation.w=math.cos(yaw/2)
-        self.event('goal_requested',x_m=x,y_m=y,yaw_rad=yaw)
+        self.event('goal_requested',x_m=x,y_m=y,yaw_rad=yaw,behavior_tree=tree,navigation_id=request_id)
         try:
             with self.lock:
                 if self.cancel_requested or self.software_stop or self.motion_recovery_required or getattr(self,'docking_hold',False):
@@ -298,7 +340,9 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
             with self.lock:
                 self.busy=False;self.status=status;self.distance=None
                 self.goal_status=result.status;self.goal_finished_at=time.monotonic()
-            self.goal=None;self.event('goal_result',status=result.status,navigation_id=request_id)
+            self.goal=None;self.event('goal_result',status=result.status,navigation_id=request_id,
+                                      map_pose=self.pose,pose_stamp=self.pose_stamp,
+                                      pose_age_s=self.goal_finished_at-self.pose_time,velocity=self.velocity)
         except Exception as error:
             with self.lock:self.status='执行结果异常，状态未确认';self.goal_status=None;self.goal_finished_at=None
             self.event('result_error',error=str(error))
@@ -332,7 +376,9 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
         return ArmToolsBridge.release_docking(self)
 
     def _snapshot(self,now):
+        raw=self.raw_snapshot(now)
         times=list(self.scan_times)
+        scan_stamp=self.scan.header.stamp if self.scan is not None else None
         paired=dict(self.paired_pose or {})
         if paired:
             elapsed=now-paired.pop('paired_at')
@@ -341,17 +387,20 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
         return dict(nav2_pause=self.nav2_pause_gate.snapshot(),**paired,odom_frame=self.odom_frame,base_frame='base_footprint',
             odom_frame_valid=self.odom_frame_valid,odom_source_stamp=self.odom_source_stamp,map_sha256=self.gui_map_sha,map_grid_sha=getattr(self,'map_grid_sha',None),
             return_state=dict(self.return_state),return_active=self.return_active(),
-            **self.raw_snapshot(now),
+            **raw,odom_received_at=self.odom_time,parking_continuous_since=self.parking.continuous_since(now),
             runtime_identity=panel_identity(self.localization_epoch,self.arbiter_state),
             arbiter=dict(self.arbiter_state),arbiter_age=now-self.arbiter_at if self.arbiter_at else math.inf,
             navigation_id=self.navigation_id,localization_epoch=self.localization_epoch,
             pose_stamp=self.pose_stamp,pose_received_at=self.pose_received_at,
-            stationary_since=self.stop_observation.first,goal_finished_at=self.goal_finished_at,
+            stationary_since=self.stop_observation.first,reset_still_s=self.stop_observation.duration(self.stop_observation.first),
+            goal_finished_at=self.goal_finished_at,
             grid=self.grid,grid_seq=self.grid_seq,pose=self.pose,pose_age=now-self.pose_time,
             scan_age=now-times[-1] if times else math.inf,
+            scan_source_age=(self.get_clock().now().nanoseconds-scan_stamp.sec*10**9-scan_stamp.nanosec)/1e9 if scan_stamp else math.inf,
             scan_hz=(len(times)-1)/(times[-1]-times[0]) if len(times)>1 and times[-1]>times[0] else 0.,
             odom_age=max(now-self.odom_time,self.get_clock().now().nanoseconds/1e9-self.odom_source_stamp) if self.odom_source_stamp is not None else math.inf,velocity=self.velocity,scan_world=list(self.scan_world),
             path=list(self.path),nodes=list(self.nodes),graph_ready=self.graph_ready,initial_ready=self.initial_ready,nav_ready=self.nav_ready,
+            path_end_yaw=self.path_end_yaw,path_reverse_m=self.path_reverse_m,
             software_stop=self.software_stop,stop_cause=dict(self.stop_cause) if self.stop_cause else None,gui_age_s=now-self.gui_at if self.gui_at is not None else None,control_mode=self.control_mode,motion_recovery_required=self.motion_recovery_required,stop_reset_pending=bool(self.stop_reset_pending),navigation_busy=self.busy or self.server_active,busy=self.busy or self.server_active or self.return_active(),manual=self.manual,manual_stop_pending=self.manual_stop_pending,
             status=self.status,distance=self.distance,goal_status=self.goal_status,goal_target=self.goal_target,
             cancel_requested=self.cancel_requested,docking_hold=self.docking_hold,
@@ -382,8 +431,12 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
                 if data.get('error'):raise ValueError(data['error'])
                 if self.raw_tracker.identity is None:return
                 if data['relay_instance']!=self.raw_tracker.identity.get('relay_instance'):raise ValueError('原始封装会话改变')
-                self.raw_tracker.update(data['pose'],data['velocity'],data['source_stamp'],time.monotonic(),
-                    self.get_clock().now().nanoseconds/1e9,data['frame'],data['child'],data['publisher_gid'])
+                received=time.monotonic()
+                ros_now=self.get_clock().now().nanoseconds/1e9
+                self.raw_tracker.update(data['pose'],data['velocity'],data['source_stamp'],received,
+                    ros_now,data['frame'],data['child'],data['publisher_gid'])
+                if self.docking_hold:
+                    self.parking.note('raw',received,ros_now-data['source_stamp'],self.raw_tracker.still_since is not None)
                 if self.return_runtime is not None:self.event('return_raw_feedback',sample=self.raw_tracker.latest,relay_sequence=data.get('relay_sequence'),relay_instance=data.get('relay_instance'),relay_received_ros=data.get('relay_received_ros'))
             except (ValueError,KeyError,TypeError) as e:
                 first=self.raw_tracker.error is None or self.raw_tracker.rejection is None

@@ -1,16 +1,12 @@
 # Architecture and boundaries
 
-2026-11-09 更新 / Update: 原版源码已从现场恢复，昨日重建实现已替换；本页此前“缺失/重建”状态属于历史记录。当前范围与缺项以 [恢复说明](../arm_stack/README.md) 为准。 Field originals now supersede reconstructions; older missing-source statements are historical.
-
-Pvpproof-owned historical arm workflow, ICP/V3 and planning sources plus limited reconstructions are included in `arm_stack/`. They are not a complete deployable environment; current field identity is unverified. MoveIt, SDKs and vendor models remain external. [Source status](ARM_SOURCE_SCOPE.md).
-
 [中文](ARCHITECTURE.md)
 
-The README workflow represents user choices, not a mandatory sequence. Arm test/home outcomes do not erase a complete outbound record or authorize return. External tools keep their stage confirmations.
+The base records the outbound trip independently of arm operations. Arrival starts no arm task. A completed record can be used for a supervised return after manual release, subject to current control and session checks.
 
 `ui` renders Qt views. `control/ros_bridge.py` handles ROS callbacks and backend control with arbitration and leases. `returning` manages source identity, sessions, complete records and reverse pose tracking. Raw odometry is driver-integrated feedback, not independent ground truth. Cancellation and stale callbacks must not resurrect motion.
 
-`arm` wraps external tools. Independent test closes only an identifiable standalone navigation RViz, retaining arm RViz. The panel map is a Qt canvas. This path does not automatically stop Nav2; retained lifecycle helpers do not imply automatic pause.
+The [December Jetson workflow](../patches/jetson/README.md#english) pairs the Qt panel with separately deployed arm tools. `arm/view_base.py` checks parking feedback, `arm/arm_approval.py` binds approval to a single terminal, and `ui/camera_page.py` reads local preview frames. ICP and V3 share the camera in sequence. Panel test starts no arm RViz. Insertion needs its own confirmation.
 
 Implementations live in `src/charging_robot`. Root app, arbiter, arm terminal, docking console and navigation launch files remain compatibility entry points. Internal imports use full package names; development scripts use `PYTHONPATH="$PWD/src"`. Arbitrary old short module imports are not a supported compatibility API.
 
