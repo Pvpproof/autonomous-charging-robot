@@ -49,14 +49,22 @@ try:
             raise ValueError('invalid_request:V3桥接测量记录不匹配')
         if read_target.identity is not None and identity!=read_target.identity:
             raise RuntimeError('取值期间V3桥接重启，请重新gun-plan')
-        read_target.identity=identity
+        if not panel_test:
+            read_target.identity=identity
         return {'stamp':target.get('measurement_time'),'matrix':target.get('T_base_from_socket'),
                 'target':target,'request':request}
+    def bind_stream(sample):
+        # A previous run's files can exist until the first current publication.
+        target=sample['target']
+        read_target.identity=(target['request_id'],target['plan_id'])
+
+    panel_test=os.environ.get('CHARGE_SCAN_TEST')=='1'
     read_target.identity=None
     # Never leave a previous frozen target available if this attempt fails.
     frozen_target_path.unlink(missing_ok=True)
     frozen_request_path.unlink(missing_ok=True)
-    chosen, stats=collect(read_target,'gun',root/'latest_gun_pose_selection.json')
+    chosen, stats=collect(read_target,'gun',root/'latest_gun_pose_selection.json',
+                         on_first=bind_stream if panel_test else None)
     target=chosen['target'];request=chosen['request'];now=time.time()
     age=now-chosen['stamp']
     token='frozen-v3-'+uuid.uuid4().hex

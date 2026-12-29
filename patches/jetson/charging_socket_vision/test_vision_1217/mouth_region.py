@@ -31,6 +31,10 @@ _BANDS, _PAIRS, CURVE, NORMALS = _profile()
 # Depth strip on the raised D itself, clear of the outer shoulder.
 LIP = (CURVE[:, None] + NORMALS[:, None] * np.arange(1., 4.)[:, None]).reshape(-1, 2)
 _CORE = np.mgrid[-14:15:2, -14:15:2].reshape(2, -1).T
+# Same 2 mm grid, extended to the D interior with a 3 mm lip exclusion.
+_GRID = np.mgrid[-22:23:2, -22:23:2].reshape(2, -1).T
+_INNER = _GRID[np.all(np.einsum('ijk,jk->ij', _GRID[:, None] - CURVE, NORMALS) <= -3, axis=1)]
+_CENTER = np.max(abs(_INNER), axis=1) <= 14
 _RADII = np.arange(13., 31., .5)
 _SECTIONS = np.stack(np.meshgrid([-12, -11, -10, -1, 0, 1, 10, 11, 12],
                                  np.r_[-_RADII, _RADII], indexing='ij'), axis=-1)
@@ -81,29 +85,47 @@ def verify(color, depth, K, scale, quad, *, project=None, normal=None, image_edg
 
     # Require independent depth evidence of a recess. A dark painted D on
     # a flat plate, and absence of returns, cannot establish this condition.
-    def median_depth(points):
+    observation = K.get('observation_stop') is True
+    subsets = []
+
+    def median_depth(points, region):
         x, y = np.rint(project(points)).astype(int).T
         d = depth[y, x] * (1000 * scale)
         valid = abs(d - z) <= 25
-        if valid.mean() < .15:
+        coverage = float(valid.mean())
+        if observation:
+            info[region+'_valid'] = coverage
+        if coverage < .15:
             return None
-        direct = float(np.median(d[valid]))
+        measured = d[valid]
+        direct = float(np.median(measured))
         if normal is None:
             return direct, None
         # Oblique views with a one-sided depth return can mimic a recess on
         # a flat face. Check signed distance perpendicular to the plate too.
         rays = np.column_stack(((x - K['cx']) / K['fx'], (y - K['cy']) / K['fy'], np.ones(len(x))))
-        return direct, float(np.median((rays[valid] @ normal) * d[valid]))
+        signed = (rays[valid] @ normal) * measured
+        if region == 'inner':
+            # Both the original center and the additional interior must
+            # contain actual returns and independently show a recess.
+            center = _CENTER[valid]
+            for part in (center, ~center):
+                if part.mean() < .15:
+                    return None
+                subsets.append((float(np.median(measured[part])), float(np.median(signed[part]))))
+        return direct, float(np.median(signed))
 
-    core = median_depth(_CORE)
-    lip = median_depth(LIP if normal is not None else _BANDS[:, 3:].reshape(-1, 2))
+    core = median_depth(_CORE, 'core')
+    lip = median_depth(LIP if normal is not None else _BANDS[:, 3:].reshape(-1, 2), 'lip')
+    if observation and core is None and normal is not None and lip is not None:
+        core = median_depth(_INNER, 'inner')
     if core is None or lip is None:
         return False, dict(info, reason='insufficient_mouth_depth')
-    info['recess_mm'] = core[0] - lip[0]
+    info['recess_mm'] = min(p[0] - lip[0] for p in (core, *subsets))
     if info['recess_mm'] < 2:
         return False, dict(info, reason='no_recess')
     if normal is not None:
-        info['normal_recess_mm'] = lip[1] - core[1]
+        info['normal_recess_mm'] = min(lip[1] - p[1] for p in (core, *subsets))
         if info['normal_recess_mm'] < 2:
             return False, dict(info, reason='no_recess_normal')
     return True, dict(info, reason='d_profile_and_recess')

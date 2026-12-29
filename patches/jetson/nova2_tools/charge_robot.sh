@@ -554,7 +554,7 @@ PY
     python3 "$TOOLS/workflow_progress.py" fail 'cam-plan前置条件超时：请查看上方尚未就绪的数据或接口；未启动规划'
     return 2
   fi
-  echo '[开始cam-plan] 前置条件通过，继续ICP多帧稳定取值及纯规划。'
+  echo '[开始cam-plan] 前置条件通过，核对 ICP 测量并进行纯规划。'
   # Do not count parallel startup time as planner startup time.
   python3 "$TOOLS/workflow_progress.py" begin camera || return 2
   local old
@@ -565,7 +565,15 @@ PY
   echo "本次 cam-plan 请求: $request；规划完成前禁止使用旧轨迹。"
   open_terminal camera_plan '摄像头预备位姿纯规划' "source /home/nvidia/nova2_tools/nova2_env.sh; CHARGE_PLAN_REQUEST='$request' CHARGE_TEST_ICP='$test_env_loaded' python3 /home/nvidia/nova2_tools/plan_camera_pre_align_nearest_ik.py" || return 2
   echo '[等待] 正在规划并检查执行资格...'
-  python3 "$TOOLS/workflow_progress.py" wait camera || return 2
+  local rc=0
+  python3 "$TOOLS/workflow_progress.py" wait camera || rc=$?
+  if [[ "$rc" == 75 && "${CHARGE_SCAN_TEST:-}" == 1 && "${1:-}" != --after-view ]]; then
+    # The planner saw repeated losses at Home before creating any trajectory.
+    PYTHONUNBUFFERED=1 python3 "$TOOLS/view_trial.py" --recover-home "$request" || return 2
+    replan --after-view
+    return $?
+  fi
+  [[ "$rc" == 0 ]] || return 2
 }
 
 finish_cam_plan() {
@@ -639,7 +647,12 @@ PY
       return 2
     fi
   fi
-  if ! python3 /home/nvidia/nova2_tools/execute_pending_trajectory.py; then
+  # replan's local thread limits end before this new interpreter starts.
+  local -a executor_env=()
+  if [[ "${CHARGE_SCAN_TEST:-}" == 1 ]]; then
+    executor_env=(env OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1)
+  fi
+  if ! "${executor_env[@]}" python3 /home/nvidia/nova2_tools/execute_pending_trajectory.py; then
     echo '[停止] 轨迹未成功执行；不切换视觉阶段。'
     return 2
   fi
@@ -719,9 +732,9 @@ observe_once() {
   python3 "$TOOLS/view_trial.py" "$check" || return 2
   view_icp=
   export CHARGE_VIEW_FIXED_SCAN=1
-  echo '[固定扫描] 原位锁定就不扫描。未锁定且黑色充电口轮廓唯一稳定时，最多一段，沿镜头前移 50～130 毫米，优先靠近。'
+  echo '[固定扫描] 原位稳定锁定就不换位。未锁定或反复丢锁且确认取景方向时，最多一段，沿镜头前移 50～130 毫米，优先靠近。'
   if [[ "$mode" == --for-test ]]; then
-    echo '[面板 test] 最多自动观察一次，再按序执行预对准和枪头预备。插入单独在面板确认。'
+    echo '[面板 test] 口沿不全可用触点和深度粗找口。最多自动观察一次，ICP 锁定后按序预对准和枪头预备。插入单独确认。'
   else
     echo '[固定扫描] 核对方向（左前、正前或右前）和路线后，按提示输入 S 加前移毫米数，直接回车取消。停稳后重做 ICP。'
   fi

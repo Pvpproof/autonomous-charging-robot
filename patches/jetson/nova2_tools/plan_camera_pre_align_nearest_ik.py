@@ -2,7 +2,7 @@
 import json, os, re, sys, time
 import uuid
 from plan_flow_guard import begin, finish, require_verified_execution, stretch_short_intervals
-from stable_pose_selection import collect
+from stable_pose_selection import CameraHandoff, collect
 from pathlib import Path
 import numpy as np
 import rclpy
@@ -83,11 +83,16 @@ class Planner(Node):
             if d.get('pose_valid') is not True or d.get('pose_fresh') is not True or d.get('quality_level')!='full_geometry':
                 raise ValueError('invalid_visual:'+str(d.get('failure_reason',d.get('status'))))
             return {'stamp':d.get('measurement_time'),'matrix':d.get('T_camera_from_socket_raw'),'payload':d}
-        chosen, selection=collect(read_icp,'camera',CAM_TRAJ_FILE.with_name('latest_camera_pose_selection.json'))
+        def confirm_stationary():
+            _,_,robot_after=self.current_pose()
+            if np.linalg.norm(robot_after[:3]-robot_mm[:3])>0.5 or np.degrees(Rotation.from_matrix(rot_dobot(*robot_mm[3:6]).T@rot_dobot(*robot_after[3:6])).magnitude())>0.5:
+                raise RuntimeError('稳定取值期间机械臂移动，请保持静止后重新cam-plan')
+        handoff = CameraHandoff(self.scan, POSE_JSON) if self.scan and self.scan.get('lock_samples') else None
+        chosen, selection=collect(read_icp,'camera',CAM_TRAJ_FILE.with_name('latest_camera_pose_selection.json'),
+                                  handoff=handoff, confirm_stationary=confirm_stationary)
         vision=chosen['payload']
-        _,_,robot_after=self.current_pose()
-        if np.linalg.norm(robot_after[:3]-robot_mm[:3])>0.5 or np.degrees(Rotation.from_matrix(rot_dobot(*robot_mm[3:6]).T@rot_dobot(*robot_after[3:6])).magnitude())>0.5:
-            raise RuntimeError('稳定取值期间机械臂移动，请保持静止后重新cam-plan')
+        if handoff is None:
+            confirm_stationary()
         sampled_at=time.time()
         measurement=vision.get('measurement_time')
         if not vision.get('pose_valid') or not vision.get('pose_fresh') or vision.get('quality_level')!='full_geometry':
@@ -366,7 +371,13 @@ def main():
     except Exception as e:
         n.get_logger().error(str(e)); rc=3
         if hasattr(n,'request_id'):
-            try: finish(n.request_id,'failed',error=str(e))
+            try:
+                detail={}
+                if getattr(n,'scan',None):
+                    from view_scan import UnstableHome
+                    if isinstance(e,UnstableHome):
+                        detail=dict(unstable_home=n.scan['invocation'],cycle_id=n.scan['cycle_id'])
+                finish(n.request_id,'failed',error=str(e),**detail)
             except Exception as status_error: n.get_logger().error(str(status_error))
     n.destroy_node(); try_shutdown(); return rc
 if __name__=='__main__': sys.exit(main())

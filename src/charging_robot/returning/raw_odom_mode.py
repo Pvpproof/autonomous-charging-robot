@@ -44,25 +44,40 @@ class RawTracker:
         self.identity=copy.deepcopy(identity);self.source_key=digest
     def reset(self):
         self.epoch=uuid.uuid4().hex;self.error=None;self.latest=None;self.history.clear();self.still_since=None;self.still_samples=0;self.rejection=None;self.pending=None
-    def update(self,pose,velocity,stamp,received,ros_now,frame,child,publisher_gid):
+    def update(self,pose,velocity,stamp,received,ros_now,frame,child,publisher_gid,*,relay=None,parking=None):
         if self.error:raise CycleError(self.error)
         if not self.identity:return None
         self.pending=dict(pose=pose,velocity=velocity,source_stamp=stamp,received_at=received,ros_now=ros_now,frame=frame,child=child,publisher_gid=publisher_gid)
         if publisher_gid!=self.identity['publisher_gid']:return self.fail('原始里程消息发布端不符')
         if frame!='odom_combined' or child!='base_footprint':return self.fail('原始里程帧不符')
         if len(pose)!=3 or len(velocity)!=3 or not all(finite(x) for x in (*pose,*velocity,stamp,received,ros_now)):return self.fail('原始里程含无效数值')
-        if not 0<=ros_now-stamp<=.25:return self.fail('原始里程源时间过期或倒退')
+        old=self.latest
+        age=ros_now-stamp
+        # Only the stopped panel can drain a delayed queue. Preserve the true
+        # times: current() still refuses old samples, even while catching up.
+        queued=False
+        if relay:
+            seq,at=relay.get('relay_sequence'),relay.get('relay_received_ros')
+            # Keep checking the tail after its age drops below 250 ms. A
+            # skipped or moving frame cannot be hidden by a fresh endpoint.
+            linked=(old and type(seq) is int and type(old.get('relay_sequence')) is int
+                    and seq==old['relay_sequence']+1 and finite(at) and finite(old.get('relay_received_ros'))
+                    and old['relay_received_ros']<at<=old['relay_received_ros']+.25
+                    and stamp<=at<=min(ros_now,stamp+.25) and relay.get('relay_instance')==self.identity.get('relay_instance')
+                    and list(pose)==old['pose'] and not any(velocity) and not any(old['velocity']))
+            if old and parking and (age>.25 or received-old['received_at']>.25):
+                queued=(linked and 0<=age<1. and 0<received-old['received_at']<1. and parking.can_drain())
+        if not 0<=age<=.25 and not queued:return self.fail('原始里程源时间过期或倒退')
         if abs(velocity[0])>RAW_MAX_LINEAR:return self.fail('原始里程纵向速度异常')
         if abs(velocity[1])>.01:return self.fail('原始里程侧向速度异常')
         if abs(velocity[2])>RAW_MAX_ANGULAR:return self.fail('原始里程绝对角速度异常')
-        old=self.latest
         if old:
             dt=stamp-old['source_stamp'];dr=received-old['received_at']
             if dt==0:return self.fail('原始里程时间戳重复，旧轨迹失效')
             if dt<0:return self.fail('原始里程时间戳倒退，旧轨迹失效')
             if dt>.25:return self.fail(f'原始里程源数据间隔 {dt*1000:.1f} 毫秒，旧轨迹失效')
             if dr<=0:return self.fail('原始里程接收时钟异常，旧轨迹失效')
-            if dr>.25:return self.fail(f'原始里程处理间隔 {dr*1000:.1f} 毫秒，旧轨迹失效')
+            if dr>.25 and not queued:return self.fail(f'原始里程处理间隔 {dr*1000:.1f} 毫秒，旧轨迹失效')
             expected=abs(velocity[0])*dt
             if distance(pose,old['pose'])>.6*dt+.01:return self.fail('原始里程位移跳变/重置')
             dx=velocity[0]*math.cos(old['pose'][2])*dt;dy=velocity[0]*math.sin(old['pose'][2])*dt
@@ -75,6 +90,9 @@ class RawTracker:
         else:self.still_since=None;self.still_samples=0
         self.sequence+=1
         sample=dict(sequence=self.sequence,source=SOURCE,source_key=self.source_key,raw_epoch=self.epoch,source_stamp=stamp,received_at=received,pose=list(pose),velocity=list(velocity),published_frame=frame,child_frame=child,publisher_gid=publisher_gid)
+        if relay:
+            sample.update(relay_sequence=seq,relay_received_ros=at,
+                          relay_still_from=old['relay_still_from'] if linked else seq)
         self.latest=sample;self.history.append(sample);self.pending=None;return sample
     def current(self,now,ros_now):
         if self.error:raise CycleError(self.error)

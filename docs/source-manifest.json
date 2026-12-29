@@ -1,10 +1,10 @@
 {
-  "source": "Panel sources compared with the Jetson checkout on 2026-12-20. Hashes distinguish field files from public package adaptations. The previous capture remains in the baseline commit. Arm and vision changes are listed in patches/jetson/manifest.json.",
+  "source": "Panel and control sources checked against the 2026-12-29 release. Field and packaged hashes distinguish deployment from public path and import changes. Unchanged inputs retain their prior capture. Arm and vision overlays are listed in patches/jetson/manifest.json.",
   "files": [
     {
       "file": "src/charging_robot/ui/app.py",
-      "live_sha256": "cac23787aac69b853178cafc3d036d5b80149a30e75c7d2aa55d284bc8a6e9f7",
-      "published_sha256": "1b8da066849ce823e61393f847499011d6d61f62615668bac31fca81c633a2cd",
+      "live_sha256": "633bbdd8fc00ba4d99877e15293788898e583a7f3f61a128acf74c9829eca9a0",
+      "published_sha256": "33ec90c2cf626aefab25c685498d3d041556445fb07f212a4f8d619ac56f806e",
       "modified_for_publication": true,
       "legacy_path": "app.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -43,16 +43,16 @@
     },
     {
       "file": "src/charging_robot/ui/arm_tools_ui.py",
-      "live_sha256": "7f9704168be8925c63efe1c948503e05526427c0da64f1f5f50ce94526ab1063",
-      "published_sha256": "be17142b71bba269709f655b609c155adb649f0a2bbd39a77933eaa28d44b484",
+      "live_sha256": "f3af85078518306bb050481ccaf0fd69c44c2edd2813c105b297a41fdae25ecd",
+      "published_sha256": "ae28fdbbb4c908b4a0842006dffb8785c480df7070adac448e8a27aafdf180c7",
       "modified_for_publication": true,
       "publication_change": "Correct obsolete tooltip: releasing a tool does not create an ordinary software stop lock. Relocated to package; internal imports and repository-relative paths adapted where needed.",
       "legacy_path": "arm_tools_ui.py"
     },
     {
       "file": "src/charging_robot/ui/canvas.py",
-      "live_sha256": "3170005dfad72d07476f0fffb2f5f1b4814b7a49b0b104ab2cd98ac4f56abcae",
-      "published_sha256": "a31a5b4fd55b4568f910dcaaa8a70d90129ad58195b59365987474892c9d30c6",
+      "live_sha256": "3e08ceb45cf2cb627bff7886aab0ee7b61c6358a37382d1ba18819db8e70a892",
+      "published_sha256": "4df870ee87e1e6e846706434bb8b3aaf877e94121bbb61e609c33cee05a66291",
       "modified_for_publication": true,
       "legacy_path": "canvas.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -67,16 +67,16 @@
     },
     {
       "file": "src/charging_robot/control/control_arbiter.py",
-      "live_sha256": "25d46b6dc68eb368bac0a06145e70e3b6b9734fe9f11aaaa1edaa8a7f3c26a6a",
-      "published_sha256": "25d46b6dc68eb368bac0a06145e70e3b6b9734fe9f11aaaa1edaa8a7f3c26a6a",
+      "live_sha256": "ed0afa32ff4c5d0540c26a48ff5f2c425d6db78c3d8261507a522e4c0649949c",
+      "published_sha256": "ed0afa32ff4c5d0540c26a48ff5f2c425d6db78c3d8261507a522e4c0649949c",
       "modified_for_publication": false,
       "legacy_path": "control_arbiter.py",
       "publication_change": ""
     },
     {
       "file": "src/charging_robot/control/control_arbiter_node.py",
-      "live_sha256": "94501c5fad35ff9d35064fdd020bc02530873383b98185b0721d0c183f669dff",
-      "published_sha256": "c98117367d0a6a2410465ae1e6fed46580fd0b0be058180513dbba5d4fad69c4",
+      "live_sha256": "bd41d713fe698e392452687f20c26a2c8cce1f4b0b7aadeee4e8b1bedff0af90",
+      "published_sha256": "9e8481f0fc10e70f523ecb1b02d951a4b3de87b12426f18cafb9ec4d804d202f",
       "modified_for_publication": true,
       "publication_change": "Retain public EOF whitespace normalization; executable statements unchanged. Relocated to package; internal imports and repository-relative paths adapted where needed.",
       "legacy_path": "control_arbiter_node.py"
@@ -219,8 +219,8 @@
     },
     {
       "file": "src/charging_robot/returning/raw_odom_mode.py",
-      "live_sha256": "c3f64e0d6c47c3742c166ce2c8f658e9ba1eae389d8b5858e8825aab8061df6e",
-      "published_sha256": "3ece8f5da9fccc9d75ac09f58d8212f87aff4c8f66c9702bef88978986f727e8",
+      "live_sha256": "5ece0a83a6496b73bc052395fc50880dee1df0fe778ca4f1fc01231e32064175",
+      "published_sha256": "737a656e42d6049a1da72d162d8e4c725fb768b24282124a6cd41abcf04621b7",
       "modified_for_publication": true,
       "legacy_path": "raw_odom_mode.py",
       "publication_change": " Relocated to package; internal imports and repository-relative paths adapted where needed."
@@ -275,8 +275,8 @@
     },
     {
       "file": "src/charging_robot/control/ros_bridge.py",
-      "live_sha256": "20c0c55ee1f5709d3cf0f60cf18888d5b91dc9d2673b2226d0d58353c1c3b389",
-      "published_sha256": "4bf45326d6a2773d0f679a603e154c5dd4f83a59a12cdcd1da8ea4e3f49e53fa",
+      "live_sha256": "c00f0fc1e7d2e1d34ce9040ef03e7df9f280abf2b0f51e0f7a94001ea71199bb",
+      "published_sha256": "b240339e61256aaf807309667565b728ff0327f06f6cf773344e655bc3fbf158",
       "modified_for_publication": true,
       "legacy_path": "ros_bridge.py",
       "publication_change": "Read alignment parameters from CHARGING_NAV2_PARAMS."
@@ -339,8 +339,8 @@
     },
     {
       "file": "src/charging_robot/ui/teleop.py",
-      "live_sha256": "c417acc850e621758bc6662c1c41c3548adc0c6402a6b97bfad76072e00b159c",
-      "published_sha256": "c417acc850e621758bc6662c1c41c3548adc0c6402a6b97bfad76072e00b159c",
+      "live_sha256": "20bf88eea88720399e45533aa4618a80bd7cb741a4609c268cc347104fc23d04",
+      "published_sha256": "20bf88eea88720399e45533aa4618a80bd7cb741a4609c268cc347104fc23d04",
       "modified_for_publication": false,
       "legacy_path": "teleop.py",
       "publication_change": ""
@@ -357,8 +357,8 @@
       "file": "src/charging_robot/ui/camera_page.py",
       "legacy_path": "camera_page.py",
       "publication_change": "",
-      "live_sha256": "85bc41fa0e3250af90523de0c83f10d91834ff36898a19fe88f4720f8dca19c7",
-      "published_sha256": "85bc41fa0e3250af90523de0c83f10d91834ff36898a19fe88f4720f8dca19c7",
+      "live_sha256": "1ab51a6b9fa6f9564343a7c1da253c8d18b93d677fbd2e4a69b1221c512e35a8",
+      "published_sha256": "1ab51a6b9fa6f9564343a7c1da253c8d18b93d677fbd2e4a69b1221c512e35a8",
       "modified_for_publication": false
     },
     {
@@ -397,16 +397,16 @@
       "file": "src/charging_robot/arm/arm_live_status.py",
       "legacy_path": "arm_live_status.py",
       "publication_change": "Resolve state under the current user home.",
-      "live_sha256": "3d563bff64f1e3f80c76480fe3ac013bbf735586b695b052ef788fffff22a8ef",
-      "published_sha256": "23e50fd93b8f09aae7673545acb276b82037b0ba47c29a24a151fc92d4c4b218",
+      "live_sha256": "a3590c0edaab060273309917e765d7c70266dfaedf1e1d3ce84841d4e16efded",
+      "published_sha256": "7743dfaead936e1fd6402c2775de6e8fa59b4166800f5ffc507dd5f0abb8cf5a",
       "modified_for_publication": true
     },
     {
       "file": "src/charging_robot/arm/view_base.py",
       "legacy_path": "view_base.py",
       "publication_change": "Relocated into charging_robot with package imports.",
-      "live_sha256": "f0362e6f3e8053da7129c5f266fddac097eb7013cbb999f959c4e592c59ea384",
-      "published_sha256": "d69bc67ca311aadebdd46b4a115bbd8e4d60f246c1066bd3fa8330a1847e433a",
+      "live_sha256": "fc258d85a1309d81753f6ac1aece60ea977c5ef2c9f0b26857e0760dc345b3cd",
+      "published_sha256": "82c57b6b7df1144720840deaecb023d2cb013ee617b329887b86aabd0e457065",
       "modified_for_publication": true
     },
     {
@@ -432,6 +432,14 @@
       "live_sha256": "75303262184e757875d592a644c56034a344330ff646ba762ac057fd0c6c4197",
       "published_sha256": "75303262184e757875d592a644c56034a344330ff646ba762ac057fd0c6c4197",
       "modified_for_publication": false
+    },
+    {
+      "file": "src/charging_robot/ui/panel_style.py",
+      "legacy_path": "panel_style.py",
+      "live_sha256": "b46e1ba16d0e7a243c219e0776d5deec87a59ca4d9d2def635f6f94776599d0e",
+      "published_sha256": "b46e1ba16d0e7a243c219e0776d5deec87a59ca4d9d2def635f6f94776599d0e",
+      "modified_for_publication": false,
+      "publication_change": ""
     }
   ],
   "additional_project_sources": [
@@ -458,7 +466,7 @@
   "runtime_configuration_published": false,
   "public_configuration": "disabled; click interaction; all site acknowledgements false; no trial authorization",
   "tests": {
-    "local_cases": 176,
+    "local_cases": 184,
     "ros_integration_rerun_this_update": false,
     "native_watchdog_rerun_this_update": false,
     "historical_ros_integration_cases": 41,
@@ -466,11 +474,11 @@
     "historical_watchdog_internal_assertions": 59,
     "field_motion_by_agent": false,
     "source_reorganization_field_tested": false,
-    "jetson_synthetic_cases": 16,
+    "jetson_synthetic_cases": 140,
     "original_source_cases": 41
   },
-  "verified_date_utc": "2026-12-20",
-  "baseline_public_commit": "96cfa676cc5eeef9f000bf4dd23ed7b358b464ed",
+  "verified_date_utc": "2026-12-29",
+  "baseline_public_commit": "3f00094cc58e38356cca9dd9e42179643030f9c6",
   "license": "MIT for Pvpproof-owned files only; see THIRD_PARTY_NOTICES.md",
   "compatibility_entries": [
     "start.sh",
@@ -502,7 +510,7 @@
     },
     {
       "file": "src/charging_robot/paths.py",
-      "sha256": "927e2fcdc132af2818505fa850957836656ceea89e0d074293f536eba9473569"
+      "sha256": "667ccfd076922e4d603de5d1907d4b91500fb107bae0160214d9b949e33e7aac"
     },
     {
       "file": "src/charging_robot/returning/__init__.py",

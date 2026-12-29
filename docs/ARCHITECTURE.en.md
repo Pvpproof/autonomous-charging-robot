@@ -4,7 +4,7 @@
 
 **Map localization** tells the base where to park. **Wrist vision** locates the inlet relative to the connector. **Raw odometry** records the route the base followed. They answer different questions. For example, the base can stop at the same map coordinates after the inlet has moved a few centimeters. The arm still needs a new measurement.
 
-This guide covers the [panel](../src/charging_robot/) and [Jetson overlay](../patches/jetson/README.md#english) published on December 20, 2026. The diagram shows a commissioned installation. The [public configuration](../config/return_commissioning.json) ships with `profile=disabled` and `commissioned=false`.
+This guide covers the [panel](../src/charging_robot/) and [Jetson overlay](../patches/jetson/README.md#english) as of December 29, 2026. The diagram shows a commissioned installation. The [public configuration](../config/return_commissioning.json) ships with `profile=disabled` and `commissioned=false`.
 
 ![The panel connects Nav2, recorded return and arm tools. One arbiter controls base motion. A standstill check gates linked test.](assets/system-architecture.en.svg)
 
@@ -68,7 +68,9 @@ An optional [wall keep-out band](../src/charging_robot/navigation/wall_band.py) 
 
 [Standstill verification](../src/charging_robot/arm/view_base.py) binds the invocation to the arbiter state, odometry and raw odometry. It first requires at least two seconds of continuous standstill. At each check, the age of a reading includes the time the snapshot has spent waiting to be used.
 
-For example, a reading already 186.4 ms old when sampled reaches 251.8 ms after a further 65.4 ms. That exceeds the 250 ms limit. The vehicle may still be stationary, but the program lacks fresh proof. Only a qualifying transient expiry before camera alignment is dispatched permits waiting for new evidence within a total 500 ms window. Motion retains the original limit.
+A reading already 186.4 ms old when sampled reaches 251.8 ms after another 65.4 ms. It is too old to authorize motion. This alone does not establish that the base moved.
+
+Before an observation move, camera alignment or connector prepositioning, a linked test can wait for a **new** snapshot. The deadline is 500 ms from the oldest feedback, or up to 1 s when the [arbiter](../src/charging_robot/control/control_arbiter.py) independently tracks an uninterrupted stop across raw odometry, ordinary odometry and output commands. The panel rechecks position, source, authority and the pending step. It can proceed only with fresh feedback within 250 ms. Changes in motion or ownership and broken continuity invalidate the check. The waiting rule does not apply during motion or to insertion.
 
 | Signal | What it establishes | Inspect |
 | --- | --- | --- |
@@ -84,9 +86,11 @@ An ordinary stop cancels current base intent. Recovery never resumes an old task
 
 ### Find a usable view from Home
 
-[ICP](../patches/jetson/charging_socket_vision/test_vision_1217/socket_pose.py) uses the D-shaped rim and depth geometry to constrain point-cloud registration. A stable lock at Home skips the observation move. Otherwise a [2D outline](../patches/jetson/charging_socket_vision/test_vision_1217/scan_hint.py) helps select a viewing direction. A dark region alone cannot determine insertion pose.
+[ICP](../patches/jetson/charging_socket_vision/test_vision_1217/socket_pose.py) combines the D-shaped rim with depth geometry. A stable estimate at Home skips the observation move. If the lock repeatedly drops before dispatch, a consistent view of the same inlet can reopen the observation decision. One missed frame cannot trigger motion.
 
-With a unique and stable direction, the [route selector](../patches/jetson/nova2_tools/view_scan.py) chooses one forward-left, straight or forward-right move. Feedback, clearance and [path checks](../patches/jetson/nova2_tools/view_path.py) must pass before execution. Travel along the camera axis is 50–130 mm, with at most 40 mm of lateral travel. ICP pauses during motion while depth and feedback checks continue. Once stationary, the system uses fresh frames for up to ten seconds. Failure to lock ends the attempt without another search or automatic homing.
+1. **Choose the view once.** The [selector](../patches/jetson/nova2_tools/view_scan.py) first uses the rim. If incomplete, the contact pattern and local depth can help choose a direction. A dark patch alone cannot supply an insertion pose.
+2. **Recheck the planned view.** The arm may move forward-left, straight or forward-right. [Routes](../patches/jetson/nova2_tools/view_path.py) travel 50–130 mm along the camera axis with up to 40 mm of lateral travel. Fresh frames must confirm a unique target, position, depth and framing on the chosen route. Feedback, path and clearance checks still apply.
+3. **Observe at rest.** ICP pauses during motion. Depth and feedback checks remain active. Once stationary, the linked test waits up to 20 seconds and proceeds as soon as the lock is stable. An unsuccessful attempt ends without another move or automatic homing. If a coverage fault stops motion, a short stationary depth check may follow for diagnosis only. It cannot clear the stop latch or resume the move.
 
 ### From measurement to executable trajectory
 
@@ -97,7 +101,17 @@ With a unique and stable direction, the [route selector](../patches/jetson/nova2
 | [Connector prepose](../patches/jetson/nova2_tools/plan_charging_gun_prepose.py) | Freeze the current V3 target and apply the tool center point and compensation to plan a nominal 50 mm standoff | Wrong cycle, mismatched start or failed endpoint check |
 | [Axial insertion](../patches/jetson/nova2_tools/plan_insertion_cartesian.py) | Plan a separate 75 mm Cartesian line from the verified prepose. Submission requires [separate approval](../patches/jetson/nova2_tools/panel_steps.py) | Incomplete path, declined or expired approval, invalid feedback |
 
-**How does the system handle jitter?** [Stable pose selection](../patches/jetson/nova2_tools/stable_pose_selection.py) deduplicates timestamps, checks that the newest sample still agrees with the cluster and selects a real measurement. The linked ICP planning step needs at least six distinct measurements spanning 0.7 seconds or more. The connector stage needs at least 15 spanning one second or more. Translation, rotation and age checks also apply. These are minimum observation windows. The complete stages take additional time.
+[Stable pose selection](../patches/jetson/nova2_tools/stable_pose_selection.py) counts distinct measurements. The three stages use different criteria.
+
+| Stage | Required evidence |
+| --- | --- |
+| ICP at Home | At least 6 measurements spanning at least 0.7 s. The initial observation window is up to 4 s. |
+| ICP after a viewpoint change | Within 3 s, 7 complete measurements must agree pairwise within 3 mm and 3°. Gaps between measurements are limited to 1 s and between processed frames to 0.4 s. Short gaps in rim or depth data may be skipped under consistency checks. Missing or unconfirmed poses never count. |
+| V3 before connector planning | At least 15 measurements over at least 1 s. The first fresh, matched, valid pose binds the current stream. A later source change stops collection. |
+
+For a direct lock at Home, the public candidate rechecks the same camera session after the arm pose query. Only an inlier acquired since planning began can supply the target. This change has [offline coverage only](VALIDATION.md#panel-1229).
+
+After the move, the seven measurements serve as a reference. The planner checks at least two recent measurements and chooses a fresh measurement acquired after planning began. It also checks for changes during the arm pose query. A previous lock alone cannot supply the target. These limits describe consistency. Absolute docking accuracy requires independent measurements.
 
 **Who can dispatch motion?** Initial approval in the [linked workflow](../patches/jetson/nova2_tools/charge_robot.sh) covers at most one observation move, camera alignment and prepositioning. The [executor](../patches/jetson/nova2_tools/execute_pending_trajectory.py) checks the actual start, robot feedback and current authorization before submitting a trajectory to Nova2. The insertion decision applies to one plan in the current cycle. Standalone `test` retains staged terminal confirmations.
 

@@ -49,5 +49,6 @@
   "arm_approval.py": "src/charging_robot/arm/arm_approval.py",
   "arm_live_status.py": "src/charging_robot/arm/arm_live_status.py",
   "view_base.py": "src/charging_robot/arm/view_base.py",
-  "json_file.py": "src/charging_robot/shared/json_file.py"
+  "json_file.py": "src/charging_robot/shared/json_file.py",
+  "panel_style.py": "src/charging_robot/ui/panel_style.py"
 }

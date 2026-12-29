@@ -75,3 +75,123 @@ def mouth_hint(color, diag, evidence=None):
             min(band(-.68,-.56), band(.56,.68)) < inner+35):
         return None
     return [float(center[0]), float(center[1])]
+
+
+def _contact_pattern():
+    # Approximate 2-3-2 contact layout in a 64-unit square. The two lower openings are hollow;
+    # the middle row has three contacts. No screws, rim fit, or depth needed.
+    y, x = np.mgrid[-16:17, -16:17]
+    def blob(u, v, sigma):
+        return np.exp(-((x-u)**2+(y-v)**2)/(2*sigma**2))
+    model = .4*blob(-13.5, .8, 2.8)+blob(0, 0, 2.15)+.9*blob(13.5, -.4, 2.1)
+    for u in (-6.8, 6.8):
+        model += .24*blob(u, -10.4, 2.25)
+        model += .35*(blob(u, 11.8, 3.7)-1.2*blob(u, 11.8, 2.0))
+    return model.astype(np.float32)
+
+
+_PATTERN = _contact_pattern()
+_r = np.hypot(*np.mgrid[-5:6,-5:6])
+_RING = np.exp(-.5*((_r-4.)/1.1)**2).astype(np.float32)
+_OPEN = np.ones((5,5),np.uint8)
+_SPLIT = np.ones((13,13),np.uint8)
+
+
+def _housings(dark, kernel):
+    opened = cv2.morphologyEx(dark, cv2.MORPH_OPEN, kernel)
+    regions, _ = cv2.findContours(opened, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    boxes = []
+    for contour in regions:
+        x,y,w,h = cv2.boundingRect(contour)
+        if 25 <= h <= 195 and .63*h <= w <= 1.78*h and cv2.contourArea(contour) >= .5*w*h:
+            boxes.append((x,y,w,h))
+    return boxes
+
+
+def contact_hint(color, depth, intrinsics):
+    """Coarse image center for a new view only. Never supply a pose or set an ICP lock."""
+    small = cv2.resize(color, None, fx=.5, fy=.5, interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    level, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    dark = cv2.compare(gray, max(23., min(105., level)), cv2.CMP_LE)
+    boxes = _housings(dark, _OPEN)
+    # A competing housing remains ambiguous even with one covered contact.
+    if len(boxes) != 1:
+        return None
+    x,y,w,h = boxes[0]
+    # Split thin dark bridges between neighboring, differently sized sockets.
+    if w > 1.25*h and len(_housings(dark[y:y+h, x:x+w], _SPLIT)) > 1:
+        return None
+    # A hinged cover tends to extend the box to the left. Favor the socket
+    # half gently and locate its center from the internal pattern itself.
+    patch = gray[y:y+h, x:x+w]
+    best = None
+    for height in (64, 72, 58):
+        roi = cv2.resize(patch, (round(w*height/h), height)).astype(np.float32)
+        corr = cv2.matchTemplate(roi, _PATTERN, cv2.TM_CCOEFF_NORMED)
+        _,score,_,(i,j) = cv2.minMaxLoc(corr)
+        if score < .60:
+            continue
+        # Side-by-side sockets may share one dark housing. Suppress only the
+        # neighborhood of the best match, then check for a competing opening.
+        d = round(.40*height)
+        corr[max(j-d,0):j+d+1, max(i-d,0):i+d+1] = 0.
+        if cv2.minMaxLoc(corr)[1] >= .52:
+            return None
+        u,v = (i+16.5)/roi.shape[1], (j+16.5)/height
+        right_margin = (1.-u)*w/h
+        if not (.22 < u < .84 and .30 < v < .68):
+            continue
+        tile = roi[j:j+33, i:i+33]
+        mean, std = cv2.meanStdDev(tile)
+        if std[0,0] < 1.65 or mean[0,0] > min(80., .85*level):
+            continue
+        central = tile[14:19,14:19].mean()
+        side = max(tile[14:19,:5].mean(), tile[14:19,-5:].mean())
+        gap = tile[13:20,8:26:16].mean()
+        if min(central,side)-gap < max(3., std[0,0]*.9):
+            continue
+        # A horizontal row of two/three isolated lights has a high template
+        # correlation too. Independently check both upper contacts and the
+        # lower recesses before accepting the middle row.
+        upper = min(tile[3:9,6:13].mean(), tile[3:9,20:27].mean()) - tile[3:9,14:19].mean()
+        if upper < 1.2:
+            continue
+        rings = cv2.matchTemplate(roi[j+20:j+37, i:i+33], _RING, cv2.TM_CCOEFF_NORMED)
+        left = cv2.minMaxLoc(rings[:,1:8])[1]
+        right = cv2.minMaxLoc(rings[:,15:22])[1]
+        if min(left, right) < .36 or (left+right) < 1.:
+            continue
+        rank = score - .1*abs(right_margin-.51)
+        if best is None or rank > best[0]:
+            best = (rank,(x+u*w)*2-.5, (y+v*h)*2-.5, h*2.*64/height, score)
+        if rank > .82:
+            break
+    if best is None:
+        return None
+    _, u, v, size, score = best
+    front = _housing_depth(depth, intrinsics, u, v, size)
+    if front is not None:
+        return dict(center=[u, v], depth_mm=round(front, 1), score=round(score, 3))
+    return None
+
+
+# Sample around the housing and above/below it, away from the side cover.
+_Y,_X=np.mgrid[-54:55:6,-30:31:6].reshape(2,-1)
+_INSIDE=abs(_Y)<=30
+_OUTSIDE=abs(_Y)>=48
+
+def _housing_depth(depth, intrinsics, u, v, size):
+    predicted=intrinsics['fx']*74./size
+    x=np.rint(u+_X*intrinsics['fx']/predicted).astype(int)
+    y=np.rint(v+_Y*intrinsics['fy']/predicted).astype(int)
+    h,w=depth.shape
+    valid=(x>=0)&(x<w)&(y>=0)&(y<h)
+    z=depth[y.clip(0,h-1),x.clip(0,w-1)]*(intrinsics['scale']*1000.)
+    inner=z[valid & _INSIDE & (z>0)]
+    if len(inner) < 50:return
+    front=float(np.median(inner))
+    if not .72*predicted<=front<=1.25*predicted or np.count_nonzero(abs(inner-front)<20)<.65*len(inner):return
+    # Separate a visible housing from a flat print or indicator strip.
+    if np.count_nonzero(valid & _OUTSIDE & (z>=front+18)) < 15:return
+    return front

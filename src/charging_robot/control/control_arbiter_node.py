@@ -13,7 +13,7 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from action_msgs.msg import GoalStatusArray
 from std_msgs.msg import String
-from charging_robot.control.control_arbiter import Arbiter
+from charging_robot.control.control_arbiter import Arbiter, StopWitness
 from charging_robot.returning.release_policy import ReleasePolicy, TrialLimiter
 from charging_robot.returning.runtime_provenance import ProcessMonitor
 from charging_robot.control.driver_watchdog_bridge import DriverWatchdogControl
@@ -32,6 +32,7 @@ class ArbiterNode(DriverWatchdogControl,Node):
         if self.resolve_topic_name(self.prefix+'/chassis')!=self.prefix+'/chassis':
             self.destroy_node();raise RuntimeError('chassis output remapping is forbidden')
         self.core = Arbiter();self.instance_id=uuid.uuid4().hex
+        self.parking_witness = StopWitness()
         if isolated:config=test_config or {'profile':test_profile,'return_speed_m_s':test_return_speed}
         else:
             try:config=json.loads((ROOT/'config/return_commissioning.json').read_text())
@@ -86,6 +87,9 @@ class ArbiterNode(DriverWatchdogControl,Node):
         try:
             packet=json.loads(msg.data)
             if not isinstance(packet,dict):self.core.fail('invalid authority object');return
+            if (packet.get('mode') != 'stop' or packet.get('reset') is True
+                    or packet.get('v') != 0. or packet.get('w') != 0.):
+                self.parking_witness.reset()
             if packet.get('instance_id')!=self.instance_id:
                 self.core.fail('arbiter instance changed or missing');return
             if packet.get('mode')=='return':
@@ -100,19 +104,27 @@ class ArbiterNode(DriverWatchdogControl,Node):
                 if self.raw_tracker.error:self.raw_tracker.reset()
         except (ValueError, TypeError):
             self.core.fail('invalid authority JSON')
+        finally:
+            if self.core.fault is not None:
+                self.parking_witness.reset()
 
     def navigation(self, msg):
         self.core.navigation(msg.linear.x, msg.angular.z, time.monotonic())
 
     def odom(self, msg):
         stamp = msg.header.stamp.sec+msg.header.stamp.nanosec/1e9
-        age = self.get_clock().now().nanoseconds/1e9-stamp
+        ros_now = self.get_clock().now().nanoseconds/1e9
+        age = ros_now-stamp
         valid = (msg.header.frame_id == 'odom_combined' and msg.child_frame_id == 'base_footprint'
                  and 0 <= age <= .25)
         self.position=(msg.pose.pose.position.x,msg.pose.pose.position.y)
         self.measured_velocity=(msg.twist.twist.linear.x,msg.twist.twist.angular.z)
-        self.core.odom(msg.twist.twist.linear.x, msg.twist.twist.angular.z,
-                       stamp, time.monotonic(), valid)
+        received = time.monotonic()
+        self.core.odom(msg.twist.twist.linear.x, msg.twist.twist.angular.z, stamp, received, valid)
+        q = msg.pose.pose.orientation
+        self.parking_witness.odom(stamp, received, ros_now, valid and self.core.fault is None,
+                                  self.position, (q.x,q.y,q.z,q.w),
+                                  (*self.measured_velocity, msg.twist.twist.linear.y))
     def observe_span(self,name,seconds):
         self.raw_window[name]=max(seconds,self.raw_window.get(name,0.))
 
@@ -122,16 +134,22 @@ class ArbiterNode(DriverWatchdogControl,Node):
         try:
             data=json.loads(message.data)
             if data.get('error'):raise ValueError(data['error'])
-            if self.raw_gid is None:return
+            if self.raw_gid is None:
+                self.parking_witness.reset()
+                return
             if data['publisher_gid']!=self.raw_gid:raise ValueError('raw envelope source GID mismatch')
             if self.relay_instance is not None and self.relay_instance!=data['relay_instance']:
                 self.raw_tracker.error='raw relay restarted';self.core.fail('raw relay restarted')
             self.relay_instance=data['relay_instance']
-            if self.raw_tracker.identity is None:return
-            if self.relay_instance!=self.raw_tracker.identity.get('relay_instance'):return
-            self.raw_tracker.update(data['pose'],data['velocity'],data['source_stamp'],time.monotonic(),
-                self.get_clock().now().nanoseconds/1e9,data['frame'],data['child'],data['publisher_gid'])
+            if self.raw_tracker.identity is None or self.relay_instance!=self.raw_tracker.identity.get('relay_instance'):
+                self.parking_witness.reset()
+                return
+            received = time.monotonic()
+            ros_now = self.get_clock().now().nanoseconds/1e9
+            sample = self.raw_tracker.update(data['pose'],data['velocity'],data['source_stamp'],received,
+                ros_now,data['frame'],data['child'],data['publisher_gid'])
         except (ValueError,KeyError,TypeError) as e:
+            self.parking_witness.reset()
             self.raw_tracker.error=str(e);self.core.fail(str(e))
             rejection=self.raw_tracker.rejection
             if rejection is not None and rejection is not prior_rejection:
@@ -143,6 +161,8 @@ class ArbiterNode(DriverWatchdogControl,Node):
                     previous_source_stamp=(rejection['last_valid'] or {}).get('source_stamp'),
                     source_stamp=rejection['input']['source_stamp'],relay_received_ros=data.get('relay_received_ros'),
                     arbiter_checked_ros=rejection['input']['ros_now'])
+        else:
+            self.parking_witness.raw(sample, data, ros_now)
         finally:
             self.raw_entry_at=entry;self.raw_window.clear()
 
@@ -287,7 +307,7 @@ class ArbiterNode(DriverWatchdogControl,Node):
         self.output_sequence+=1;published_at=time.monotonic();published_ros=self.get_clock().now().nanoseconds/1e9
         state = String()
         nav=self.core.nav if self.core.mode=='navigation' and self.core.nav_at is not None else None
-        state.data = json.dumps(dict(owner=self.core.owner, sequence=self.core.sequence,
+        report = dict(owner=self.core.owner, sequence=self.core.sequence,
             mode=self.core.mode, fault=self.core.fault, commissioned=self.commissioned,
             return_start_mode=self.policy.start_mode,return_speed_m_s=self.policy.return_speed,feedback_speed_limit_m_s=self.policy.feedback_speed_limit,full_trial_max_route_m=self.policy.trial_max_route_m,full_trial_max_time_s=self.policy.trial_max_time_s,full_trial_consumed=self.limiter.full_trial_consumed,output_sequence=self.output_sequence,output_monotonic_s=published_at,output_ros_stamp=published_ros,
             output_v_m_s=float(v),output_w_rad_s=float(w),authority_sequence=self.core.sequence,
@@ -302,7 +322,9 @@ class ArbiterNode(DriverWatchdogControl,Node):
             raw_source_identity=self.raw_source_identity,raw_source_key=self.raw_tracker.source_key,raw_epoch=self.raw_tracker.epoch,
             raw_odom_ready=self.raw_tracker.latest is not None and self.raw_tracker.error is None and now-self.raw_tracker.latest['received_at']<=.25,raw_odom_error=self.raw_tracker.error,raw_odom_rejection=self.raw_tracker.rejection,
             independent_trial_distance_m=self.limiter.distance,hardware_validated=False,
-            output_topic=self.prefix+'/chassis', detects_new_obstacles=False))
+            output_topic=self.prefix+'/chassis', detects_new_obstacles=False)
+        report['parking_witness'] = self.parking_witness.output(report)
+        state.data = json.dumps(report)
         self.status.publish(state)
         self.observe_span('max_tick_wall_ms',time.monotonic()-now)
 

@@ -49,9 +49,12 @@ def remeasure(color, depth, K, raw_mask, trace):
     focal = np.array([K['fx'], K['fy']])
     origin = np.array([K['cx'], K['cy']])
     regions = _regions(depth, mm, focal.mean())
-    trace['projected_reason'] = 'missing_or_ambiguous_depth_region'
     region = next(regions, None)
-    if region is None or next(regions, None) is not None:
+    if region is None:
+        trace['projected_reason'] = 'missing_depth_region'
+        return None
+    if next(regions, None) is not None:
+        trace['projected_reason'] = 'ambiguous_depth_regions'
         return None
     trace['projected_reason'] = 'missing_plate_plane'
     center, angle, peak = region

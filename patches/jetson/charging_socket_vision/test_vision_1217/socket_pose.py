@@ -1347,7 +1347,9 @@ def write_state_output(path,state,status,quality,gate,stamp,now,best_candidate=N
     if scan is not None:
         payload['scan_source']=dict(invocation=scan.invocation,phase=scan.phase,pid=os.getpid())
     tmp=path.with_suffix(path.suffix+'.tmp'); tmp.parent.mkdir(parents=True,exist_ok=True)
-    tmp.write_text(json.dumps(json_safe(payload),indent=2,allow_nan=False),encoding='utf-8'); tmp.replace(path)
+    payload=json_safe(payload)
+    tmp.write_text(json.dumps(payload,indent=2,allow_nan=False),encoding='utf-8'); tmp.replace(path)
+    return payload
 
 
 
@@ -1566,6 +1568,10 @@ def main():
                            and state.pending is None and CFG['recovery_confirm_frames']>1)
             if early_preview:
                 publish_panel_frame(feed,raw_color,state,K,stamp,None)
+            if fixed_scan and observer.panel_test and observer.phase==2:
+                # Only the settled observation in the linked panel test.
+                # Segmentation and final reprojection use the same depth rule.
+                intrinsics['observation_stop']=True
             mask=contour_mask(raw_color,features,rgbd=(depth,intrinsics)); diag=dict(MASK_INFO)
             poll_gui()
             target_raw=cloud_from_depth(depth,mask,{'fx':ci.fx,'fy':ci.fy,'cx':ci.ppx,'cy':ci.ppy},scale,raw_color,diag)
@@ -1686,12 +1692,12 @@ def main():
                 visual_reason=diag.get('profile_trace',{}).get('projected_reason',diag['segmentation_reason'])
             elif state.reason=='no_accepted_candidates' and best and best.get('quality'):
                 visual_reason=best['quality']['reason']
-            write_state_output(args.pose_output,state,status,quality,gate,stamp,now,display_candidate,visual_reason,
-                               scan=observer if fixed_scan else None)
+            measurement=write_state_output(args.pose_output,state,status,quality,gate,stamp,now,display_candidate,
+                                           visual_reason,scan=observer if fixed_scan else None)
             with (args.save_dir/'icp_frame_diagnostics.jsonl').open('a',encoding='utf-8') as log:
                 log.write(json.dumps(json_safe(diag),allow_nan=False)+'\n')
             if observer:
-                observer.write(raw_color,depth,intrinsics,diag,exposure,cf,df,full and current_confirmed)
+                observer.write(raw_color,depth,intrinsics,diag,exposure,cf,df,full and current_confirmed,measurement)
             if feed is not None and not early_preview:
                 publish_panel_frame(feed,raw_color,state,K,stamp,target)
             save_first=args.capture_first_full and full and not first_full_captured

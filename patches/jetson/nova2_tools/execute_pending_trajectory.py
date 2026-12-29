@@ -36,8 +36,11 @@ class Executor(Node):
         self.dispatched_gun=None
         self.panel_camera=False
         self.panel_step=None
-        self.adapter_status=None
-        self.create_subscription(String,'/charge_robot/trajectory_adapter_status',self.observe_adapter,10)
+        # A panel test uses the same FeedbackGuard for preflight and execution.
+        # Only standalone commands need the legacy adapter subscription.
+        if os.environ.get('CHARGE_SCAN_TEST')!='1':
+            self.adapter_status=None
+            self.create_subscription(String,'/charge_robot/trajectory_adapter_status',self.observe_adapter,10)
         self.client=ActionClient(self, FollowJointTrajectory, '/nova2_group_controller/follow_joint_trajectory')
     def observe_adapter(self,msg):
         self.adapter_status=(json.loads(msg.data),time.monotonic())
@@ -56,20 +59,32 @@ class Executor(Node):
         if status.get('busy') or not status.get('quiescent') or status.get('stop_latched'):
             raise RuntimeError('执行适配器忙碌或停止状态未解除；请先核实机械臂状态。计划尚未派发。')
 
+    def preflight_remaining(self):
+        # Only bound waits before a panel dispatch. Endpoint checks still run in full.
+        step=self.panel_step
+        if step is None or step.attempted:return math.inf
+        remaining=step.check_expiry()
+        if remaining<=0:raise RuntimeError('本轮面板确认或轨迹已过期，未发送运动')
+        return remaining
+
     def read_service(self,client,request):
         """Bounded retries for read-only services; never retries motion commands."""
         started=time.monotonic()
-        if not client.wait_for_service(timeout_sec=1.0):
-            print(f'[等待] 正在发现反馈服务 {client.srv_name}（最长15秒）...',flush=True)
-            if not client.wait_for_service(timeout_sec=14.0):
+        if not client.wait_for_service(timeout_sec=min(1.,self.preflight_remaining())):
+            print(f'[等待] 正在发现反馈服务 {client.srv_name}...',flush=True)
+            if not client.wait_for_service(timeout_sec=min(14.,self.preflight_remaining())):
+                self.preflight_remaining()
                 raise RuntimeError(f'15秒内未发现反馈服务 {client.srv_name}；请检查bringup服务及ROS网络')
         for attempt in range(2):
+            self.preflight_remaining()
             future=client.call_async(request)
-            rclpy.spin_until_future_complete(self,future,timeout_sec=5.0)
-            if future.done():
-                result=future.result()
-                if result is not None:return result
-            future.cancel()
+            try:
+                rclpy.spin_until_future_complete(self,future,timeout_sec=min(5.,self.preflight_remaining()))
+                result=future.result() if future.done() else None
+            finally:
+                if not future.done():future.cancel()
+            self.preflight_remaining()
+            if result is not None:return result
             if attempt==0:
                 print(f'[重试读取] {client.srv_name} 未响应，再读取一次（不发送运动）',flush=True)
         raise RuntimeError(f'反馈服务 {client.srv_name} 已发现但两次查询均未取得响应；耗时{time.monotonic()-started:.1f}秒')
@@ -225,18 +240,21 @@ class Executor(Node):
         latest=json.loads(PENDING.read_text())
         if latest != data: raise RuntimeError('确认期间轨迹已改变，拒绝执行；请重新检查计划')
         validate(latest)
-        if not self.client.wait_for_server(timeout_sec=10): raise RuntimeError('FollowJointTrajectory action 不可用')
+        if not self.client.wait_for_server(timeout_sec=min(10.,self.preflight_remaining())):
+            self.preflight_remaining()
+            raise RuntimeError('FollowJointTrajectory action 不可用')
         if fast_test:self.check_robot_ready()
         self.check_start(latest)
         self.check_gun_model_endpoint(latest)
         if json.loads(PENDING.read_text()) != data:
             raise RuntimeError('检查期间轨迹已改变，请重新确认')
-        self.check_adapter_ready()
         if step:
             step.ready(self)
             if json.loads(PENDING.read_text())!=data:raise RuntimeError('复核期间轨迹已改变，未发送')
-        elif 'scan_source' in data:
-            raise RuntimeError('扫描计划只能由本轮面板 test 执行')
+        else:
+            self.check_adapter_ready()
+            if 'scan_source' in data:
+                raise RuntimeError('扫描计划只能由本轮面板 test 执行')
         goal=FollowJointTrajectory.Goal(); goal.trajectory=traj
         # Consume before dispatch: uncertain/partial execution must never replay silently.
         if stage=='gun':
@@ -276,7 +294,10 @@ def main():
             report.update(stage='gun',plan_id=node.dispatched_gun['plan_id'],passed=False,error=str(exc),checked_at=time.time())
             if report.get('status')!='unverified':report['status']='execution_unconfirmed'
             atomic_json(path,report)
-            print('EXECUTION_UNCONFIRMED:',exc)
+            if node.panel_step is not None and not node.panel_step.attempted:
+                print('EXECUTE_REFUSED: 本段枪头预备未下发。',exc)
+            else:
+                print('EXECUTION_UNCONFIRMED:',exc)
         elif node.panel_camera:
             sent=node.panel_step is not None and node.panel_step.attempted
             print('EXECUTION_UNCONFIRMED: 预对准已尝试发送，请核实停稳。' if sent else

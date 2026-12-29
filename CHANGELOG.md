@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## 2026-12-29 · 工作台与联动测试 / Workstation and linked test
+
+- 工作台并排显示机械臂保护锁与 ICP 状态，地图和相机共用中央视图。修复切图时旧起点残影。 / The panel separates the arm stop latch from ICP lock status, shares the center view between map and camera, and clears stale start markers on map changes.
+- 联动测试只选择一条观察路线。靠近停稳后最多等 20 秒，七帧实测一致后再用新画面复核。 / Linked test rechecks a single observation route and allows up to 20 seconds at rest for seven consistent measurements. Fresh observations confirm the planning target.
+- 动作下发前可在连续停稳证据有效时等新反馈。运动保护和插入确认保留。 / Before dispatch, the workflow can wait for fresh feedback while standstill remains verifiable. Motion checks and separate insertion approval remain in force.
+- 公开候选额外复核 Home 直接锁定后查询机械臂位姿期间的画面，尚未装机。 / The public candidate rechecks the live camera feed across the arm pose query after a direct Home lock. This follow-up is offline only.
+- [安装与验证范围 / Installation and validation](docs/VALIDATION.md#panel-1229)
+
 ## 2026-12-20 · 系统架构 / System architecture
 
 - 中英文首页新增系统总图。[架构详解](docs/ARCHITECTURE.md)串起去程、停车复核、ICP 与 V3 交接、插入确认和独立返程。 / Both home pages now feature a system diagram. The [architecture guide](docs/ARCHITECTURE.en.md) traces one cycle and links its interfaces to source code.
