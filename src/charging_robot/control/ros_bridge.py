@@ -423,6 +423,7 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
         self.destroy_node();rclpy.shutdown()
 
     def on_raw_odom(self,message):
+        entered=time.monotonic()
         import json
         from charging_robot.returning.raw_odom_mode import diagnostic
         with self.lock:
@@ -433,8 +434,9 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
                 if data['relay_instance']!=self.raw_tracker.identity.get('relay_instance'):raise ValueError('原始封装会话改变')
                 received=time.monotonic()
                 ros_now=self.get_clock().now().nanoseconds/1e9
+                parking=self.parking.proof if self.docking_hold and not self.return_active() else None
                 self.raw_tracker.update(data['pose'],data['velocity'],data['source_stamp'],received,
-                    ros_now,data['frame'],data['child'],data['publisher_gid'])
+                    ros_now,data['frame'],data['child'],data['publisher_gid'],relay=data if parking else None,parking=parking)
                 if self.docking_hold:
                     self.parking.note('raw',received,ros_now-data['source_stamp'],self.raw_tracker.still_since is not None)
                 if self.return_runtime is not None:self.event('return_raw_feedback',sample=self.raw_tracker.latest,relay_sequence=data.get('relay_sequence'),relay_instance=data.get('relay_instance'),relay_received_ros=data.get('relay_received_ros'))
@@ -443,5 +445,7 @@ class Bridge(StopRecoveryBridge, ArmToolsBridge, Nav2PauseBridge, ReturnBridge, 
                 if self.raw_tracker.rejection is None:self.raw_tracker.rejection={'reason':str(e),'envelope':diagnostic(locals().get('data')), 'raw_epoch':self.raw_tracker.epoch}
                 self.raw_tracker.error=str(e)
                 if first or not getattr(self,'raw_rejection_reported',None)==self.raw_tracker.epoch:
-                    self.event('raw_odometry_rejected',rejection=self.raw_tracker.rejection);self.raw_rejection_reported=self.raw_tracker.epoch
+                    self.event('raw_odometry_rejected',rejection=self.raw_tracker.rejection,
+                               callback_entry=entered,relay_received_ros=data.get('relay_received_ros') if isinstance(locals().get('data'),dict) else None)
+                    self.raw_rejection_reported=self.raw_tracker.epoch
                 if self.return_active():self.latch_software_stop('raw_odometry_rejected',str(e));self.return_state=self.return_runtime.stop(str(e))

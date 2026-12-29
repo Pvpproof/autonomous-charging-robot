@@ -123,6 +123,8 @@ class PnPV3Bridge(Node):
             message.pose.orientation.x, message.pose.orientation.y, message.pose.orientation.z, message.pose.orientation.w = map(float, q)
             self.target_pub.publish(message)
             self.last_invalid_reason = None
+            if not self.marker_pub.get_subscription_count():
+                return
             array = MarkerArray()
             for index, (axis, color) in enumerate(zip(np.eye(3), [(1., 0., 0., 1.), (0., 1., 0., 1.), (0., 0., 1., 1.)])):
                 marker = Marker()

@@ -3,6 +3,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_LAYOUT = {'app.py': 'src/charging_robot/ui/app.py',
+    'panel_style.py': 'src/charging_robot/ui/panel_style.py',
     'canvas.py': 'src/charging_robot/ui/canvas.py',
     'teleop.py': 'src/charging_robot/ui/teleop.py',
     'power_status.py': 'src/charging_robot/ui/power_status.py',

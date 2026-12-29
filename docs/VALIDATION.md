@@ -1,5 +1,32 @@
 # 验证记录 / Validation evidence
 
+<a name="panel-1229"></a>
+## 2026-12-29 · 工作台与联动对接 / Workstation and linked docking
+
+**公开版无设备测试**　[工作台回归](../tests/run_local.sh)通过 184 项，[原件与机械臂检查](../tests/run_arm.sh)通过 41 项，[增量和合成测试](../tests/run_jetson.sh)通过 140 项。后者在开发机执行，无需 Jetson 设备。[运行条件](TESTING.md)
+
+**公开候选与现场版差异**　原位直接锁定时，公开候选在读取机械臂位姿后再次核对同一相机和停点的新测量。新增[四项模拟](../tests/test_home_refresh.py)覆盖快速回复、延迟期间有一致新测量、目标偏移 6 mm 和画面过期。此项没有部署到设备。
+
+下表另列部署时的专项检查。各组覆盖范围有重叠。现场回放资料和安装记录保留在本地。
+
+| 证据 | 能确认的结果 |
+| --- | --- |
+| 本机离线 | 新界面通过 69 项回归。切换地图后会清掉上一张图的起点残影。联动流程另有 5 组模拟，覆盖原位丢锁、单段观察、停稳重采与超时退出等分支。 |
+| Jetson 离屏检查 | 69 项界面回归通过。1850 × 1016、1380 × 880、1280 × 800、1100 × 760 各检查 6 个视图，24 个场景的默认操作区都无需滚动，未发现裁切。展开工具和其他缩放设置另计。 |
+| 隔离测试 | 本机和 Jetson 各通过 127 项联动功能检查和 17 项安装与回退模拟。两地运行的是同一批测试。 |
+| 历史记录回放 | 三段停稳记录分别在 4.64、6.03、8.20 秒凑齐七帧。模拟 3 种规划延迟、机械臂即时回报时，9 组中 8 组完成交接，1 组超出记录。将回报延迟设为 250 ms 后，有 5 组在记录内完成交接。 |
+| 现场安装 | 已在 Jetson 安装本轮联动改动和六个界面文件，核对版本并保留备份。安装检查期间没有发运动指令。 |
+
+**仍待验证**　回放使用实测位姿和时间，模拟相机配对、停车与查询时序。它无法证明实际停距、机械臂定位精度或插接成功率。新版工作台仍需现场验证完整去程、对接、退枪回位和返程。电气充电未验收。
+
+The public checkout passed 184 workstation checks, 41 archive and arm checks, and 140 overlay and synthetic checks on the development host. See [the test guide](TESTING.en.md).
+
+The public candidate alone rechecks the live camera feed across the arm pose query after a direct Home lock. [Four simulated cases](../tests/test_home_refresh.py) cover a fast reply, fresh consistent updates, a 6 mm target shift, and an expired frame. This change has not been deployed.
+
+Separate deployment checks overlap with those suites. The local workstation and Jetson each passed 69 offscreen UI checks. Six views at each of four sizes showed no clipping or scrolling in the default controls. Both hosts passed the same 127 isolated workflow checks and 17 installation and rollback simulations. Five additional local simulations covered the linked sequence.
+
+Replays used three recorded observation windows and simulated timing. Eight of nine handoffs completed with an immediate arm response. One fell outside the recording. At 250 ms of simulated response delay, five completed within the available data. The Jetson installation was verified without commanding motion. An end-to-end hardware run with the revised panel is still pending. Electrical charging has not been validated.
+
 ## 2026-12-20 · 面板和 Jetson 增量 / Panel and Jetson overlay
 
 - **公开源码**　从 11 月基线核对了当日 Jetson 的工作台、机械臂、视觉和适配器源码。面板保留包结构和外部配置。[增量清单](../patches/jetson/manifest.json)记录 27 个替换、20 个新增。组装到空目录得到 619 个文件，11 月原件保持不变。

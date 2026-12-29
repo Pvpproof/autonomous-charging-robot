@@ -157,7 +157,7 @@ class LiveStatus:
         lifetime={'home':23.,'ready':40.,'moving':20.,'recheck':5.,'locked':4.,'unlocked':30.,
                   'handoff':float('inf')}
         if status.get('invocation')==invocation and 0<=age<=lifetime.get(stage,-1):
-            out.update(icp=stage,direction=status.get('direction'))
+            out.update(icp=stage,direction=status.get('direction'),contacts=status.get('contacts') is True)
             offset=status.get('offset_mm')
             if offset:
                 out['forward_mm']=offset[2]

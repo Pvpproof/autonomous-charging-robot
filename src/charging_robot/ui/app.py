@@ -10,6 +10,7 @@ import signal
 import sys
 import time
 from PyQt5 import QtCore, QtGui, QtWidgets as W
+import charging_robot.ui.panel_style as ui
 from charging_robot.ui.canvas import MapCanvas
 from charging_robot.ui.camera_page import CameraPage
 from charging_robot.ui.teleop import KeyboardPad, SPEEDS_M_S
@@ -103,67 +104,103 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         if primary:b.setProperty('primary',True)
         layout.addWidget(b);return b
 
+    def build_header(self, outer):
+        mast=W.QFrame();mast.setObjectName('mast');outer.addWidget(mast)
+        header=W.QHBoxLayout(mast);header.setContentsMargins(18,8,14,8);header.setSpacing(12)
+        mark=ui.icon_label('arm','#ffffff',30);mark.setObjectName('mark')
+        mark.setFixedSize(46,46);mark.setAlignment(QtCore.Qt.AlignCenter);header.addWidget(mark)
+        brand=W.QVBoxLayout();brand.setSpacing(0);header.addLayout(brand,3)
+        title=W.QLabel('充电机器人工作台');title.setObjectName('identity');brand.addWidget(title)
+        self.state=W.QLabel('等待设备状态');self.state.setObjectName('phase')
+        self.state.setWordWrap(True);brand.addWidget(self.state)
+        self.readings=[]
+        for caption,stretch in (('雷达',1),('里程计',1),('定位',1),('底盘供电',1),('48V 接口 · 未校验',2)):
+            value=ui.Reading(caption)
+            header.addWidget(value,stretch)
+            self.readings.append(value)
+        self.power_label=W.QLabel(power_text({}));self.power_label.setWordWrap(True)
+        self.power_label.setToolTip('只读 /PowerVoltage 与 /PowerVoltage48V，两路分别显示，互不替代。48V 接口报文未校验 CRC、地址和功能码，寄存器含义待厂家确认。超过 3 秒标为过期。不换算电量百分比。')
+        self.sensors=W.QLabel('雷达 —   里程计 —   定位 —');self.sensors.setWordWrap(True)
+        self.emergency_button=W.QPushButton('■  停止底盘');self.emergency_button.setObjectName('stopBase')
+        self.emergency_button.setMinimumSize(240,64)
+        self.emergency_button.setToolTip('仅停止底盘，不控制机械臂。')
+        self.emergency_button.clicked.connect(self.emergency_stop);header.addWidget(self.emergency_button)
+        strip=W.QFrame();strip.setObjectName('strip');outer.addWidget(strip)
+        stoprow=W.QHBoxLayout(strip);stoprow.setContentsMargins(18,5,14,5);stoprow.setSpacing(9)
+        strip.setMinimumHeight(43)
+        stoprow.addWidget(ui.icon_label('plug','#26559a'))
+        self.base_note=W.QLabel();self.base_note.setObjectName('baseNote')
+        self.stop_note=W.QLabel();self.stop_note.setObjectName('stopNote')
+        for label in (self.base_note,self.stop_note):
+            label.setWordWrap(True);label.setTextFormat(QtCore.Qt.PlainText)
+        stoprow.addWidget(self.base_note,5)
+        self.stop_note.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignVCenter)
+        stoprow.addWidget(self.stop_note,4)
+        self.release_stop_button=self.button('解除停车锁定',self.release_stop,stoprow)
+        self.release_stop_button.setProperty('role','warn');self.release_stop_button.setEnabled(False)
+
+    def update_readouts(self):
+        s=self.latest
+        scan,odom,pose,*power=self.readings
+        online=s.get('scan_age',math.inf)<=1
+        scan.show_value('{:.1f} Hz'.format(s['scan_hz']) if online else '—', 'live' if online else '')
+        for display,key in ((odom,'odom_age'),(pose,'pose_age')):
+            fresh=s.get(key,math.inf)<=1
+            display.show_value('有数据' if fresh else '等待','live' if fresh else '')
+        for display,key in zip(power,('power','power48')):
+            data=s.get(key,{});status=data.get('status')
+            if status=='fresh' and data.get('voltage') is not None:
+                display.show_value('{:.2f} V'.format(data['voltage']))
+            elif status in ('stale','invalid'):
+                display.show_value('已过期' if status=='stale' else '无效','warn')
+            else:
+                display.show_value('—')
+            display.setToolTip(self.power_label.text()+'\n'+self.power_label.toolTip())
+
+    def module(self,host,title,icon,model):
+        group=W.QFrame();group.setObjectName('pane');host.addWidget(group,1)
+        column=W.QVBoxLayout(group);column.setContentsMargins(1,1,1,4);column.setSpacing(0)
+        head=W.QFrame();head.setObjectName('sectionHead');column.addWidget(head)
+        row=W.QHBoxLayout(head);row.setContentsMargins(14,8,14,9);row.setSpacing(9)
+        row.addWidget(ui.icon_label(icon,'#263d57',20))
+        name=W.QLabel(title);name.setObjectName('sectionTitle');row.addWidget(name,1)
+        device=W.QLabel(model);device.setObjectName('model');row.addWidget(device)
+        area=W.QScrollArea();area.setObjectName('panelScroll');area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        column.addWidget(area)
+        content=W.QWidget();area.setWidget(content)
+        self.module_sections.append(content)
+        layout=W.QVBoxLayout(content);layout.setContentsMargins(13,11,13,8);layout.setSpacing(7)
+        return layout
+
     def build_ui(self):
-        self.setStyleSheet('''QMainWindow,QWidget {background:#101b28;color:#dbe6f2;font-size:13px;}
-        /* Qt WinLayout keeps Yes/OK before No/Cancel across desktop themes. */
-        QDialogButtonBox {button-layout:0;}
-        QFileDialog QDialogButtonBox {qproperty-orientation:Horizontal;}
-        QGroupBox {border:1px solid #304358;border-radius:8px;margin-top:12px;padding:12px 8px 8px;}
-        QGroupBox::title {subcontrol-origin:margin;left:12px;color:#70d7c0;font-weight:bold;}
-        QPushButton {background:#253a50;border:1px solid #36516c;border-radius:5px;padding:7px;}
-        QPushButton:hover {background:#36536e;} QPushButton:disabled {color:#61758c;}
-        QPushButton[primary=true] {background:#0f766e;border-color:#14b8a6;}
-        QPushButton:disabled,QPushButton[primary=true]:disabled {background:#182939;color:#879caf;border-color:#2b4053;}
-        QLineEdit,QDoubleSpinBox,QComboBox,QListWidget,QPlainTextEdit {background:#172638;border:1px solid #304358;border-radius:4px;padding:4px;}
-        QListWidget::item:selected {background:#145f67;} QLabel#title {font-size:23px;font-weight:bold;color:#f0faf8;}
-        QScrollArea {border:none;}
-        QPushButton#camera:checked {background:#0f766e;border:1px solid #38d4bf;font-weight:bold;}
-        QGroupBox QPushButton {padding:5px;}
-        QGroupBox QGroupBox {padding:8px 5px 5px;}''')
-        central=W.QWidget();self.setCentralWidget(central);outer=W.QVBoxLayout(central)
-        header=W.QHBoxLayout();outer.addLayout(header)
-        title=W.QLabel('充电导航工作台');title.setObjectName('title');header.addWidget(title)
-        header.addStretch()
-        self.power_label=W.QLabel(power_text({}));self.power_label.setWordWrap(True);self.power_label.setMinimumWidth(345)
-        self.power_label.setToolTip('只读 /PowerVoltage 与 /PowerVoltage48V，两路分别显示，互不替代。48V接口按原发布器解释为V，但报文未校验CRC/地址/功能码，寄存器含义尚待厂家确认。消息无时间戳，超过3秒未收到标为过期；新鲜不等于真实或准确，不换算电量百分比。')
-        header.addWidget(self.power_label)
-        self.state=W.QLabel('地图未加载');self.state.setWordWrap(True);self.state.setMinimumWidth(460);header.addWidget(self.state)
-        stoprow=W.QHBoxLayout();outer.addLayout(stoprow)
-        self.emergency_button=W.QPushButton('■  停止底盘');self.emergency_button.setMinimumHeight(64);self.emergency_button.setMinimumWidth(240)
-        self.emergency_button.setStyleSheet('QPushButton {background:#c81e1e;color:white;border:3px solid #ffb4b4;font-size:25px;font-weight:bold;border-radius:8px;} QPushButton:hover {background:#ef2929;} QPushButton:pressed {background:#8b0000;}')
-        self.emergency_button.clicked.connect(self.emergency_stop);stoprow.addWidget(self.emergency_button)
-        notices=W.QVBoxLayout();notices.setSpacing(2);stoprow.addLayout(notices,1)
-        self.base_note=W.QLabel();self.base_note.setWordWrap(True);self.base_note.setTextFormat(QtCore.Qt.PlainText)
-        self.base_note.setStyleSheet('color:#77ddcc;font-weight:bold;');notices.addWidget(self.base_note)
-        self.stop_note=W.QLabel();self.stop_note.setWordWrap(True);self.stop_note.setTextFormat(QtCore.Qt.PlainText);notices.addWidget(self.stop_note)
-        self.release_stop_button=W.QPushButton('解除停车锁定');self.release_stop_button.clicked.connect(self.release_stop);self.release_stop_button.setEnabled(False);stoprow.addWidget(self.release_stop_button)
+        self.setStyleSheet(ui.STYLE)
+        central=W.QWidget();central.setObjectName('desk');self.setCentralWidget(central)
+        outer=W.QVBoxLayout(central);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
+        self.build_header(outer)
         workspace=W.QHBoxLayout();outer.addLayout(workspace,1)
-        left=W.QWidget();left.setMinimumWidth(352);left.setMaximumWidth(395);workspace.addWidget(left,3)
-        center=W.QWidget();workspace.addWidget(center,8)
-        right=W.QWidget();right.setMinimumWidth(298);right.setMaximumWidth(390);workspace.addWidget(right,3)
-        side=W.QVBoxLayout(right);side.setContentsMargins(0,0,0,0)
+        workspace.setContentsMargins(12,12,12,12);workspace.setSpacing(12)
+        self.workspace_layout=workspace
+        left=W.QWidget();left.setMinimumWidth(323);left.setMaximumWidth(386);workspace.addWidget(left,4)
+        center=W.QFrame();center.setObjectName('pane');workspace.addWidget(center,10)
+        right=W.QWidget();right.setMinimumWidth(328);right.setMaximumWidth(405);workspace.addWidget(right,4)
+        side=W.QVBoxLayout(right);side.setContentsMargins(0,0,0,0);side.setSpacing(12)
         self.module_sections=[]
-        def module(title,host):
-            group=W.QGroupBox(title);host.addWidget(group,1);self.module_sections.append(group)
-            column=W.QVBoxLayout(group);column.setContentsMargins(3,4,3,3)
-            area=W.QScrollArea();area.setWidgetResizable(True);column.addWidget(area)
-            content=W.QWidget();area.setWidget(content)
-            layout=W.QVBoxLayout(content);layout.setContentsMargins(2,2,2,2);layout.setSpacing(4);return layout
         left_column=W.QVBoxLayout(left);left_column.setContentsMargins(0,0,0,0)
-        mapside=module('01  地图与操控',left_column);navside=module('02  去程与返程',side);armside=module('03  机械臂',side)
-        side.setStretch(0,54);side.setStretch(1,46)
+        mapside=self.module(left_column,'底盘与场地','base','YCHD')
+        navside=self.module(side,'定位与导航','nav','NAV2')
+        armside=self.module(side,'机械臂','arm','NOVA 2')
+        side.setStretch(0,55);side.setStretch(1,45)
         dl=W.QHBoxLayout();mapside.addLayout(dl)
         self.connect_button=self.button('连接底盘与雷达',self.start_devices,dl,True)
         self.disconnect_button=self.button('断开设备',self.stop_devices,dl)
-        mapbox=W.QGroupBox('地图');mapside.addWidget(mapbox);ml=W.QVBoxLayout(mapbox)
+        mapbox=W.QGroupBox('地图文件');mapside.addWidget(mapbox);ml=W.QVBoxLayout(mapbox)
         self.map_combo=W.QComboBox();self.map_combo.setSizeAdjustPolicy(W.QComboBox.AdjustToMinimumContentsLengthWithIcon);ml.addWidget(self.map_combo)
         row=W.QHBoxLayout();ml.addLayout(row)
-        self.button('加载选中',self.load_selected,row);self.button('导入地图…',self.import_map,row)
-        self.mapping_toggle=W.QPushButton('▶ 重新建图（可选）');self.mapping_toggle.setCheckable(True);ml.addWidget(self.mapping_toggle)
+        self.button('加载地图',self.load_selected,row);self.button('导入地图…',self.import_map,row)
         self.mapping_tools=W.QWidget();mapping_layout=W.QVBoxLayout(self.mapping_tools);mapping_layout.setContentsMargins(0,0,0,0)
-        ml.addWidget(self.mapping_tools);self.mapping_tools.hide()
-        self.mapping_toggle.toggled.connect(self.mapping_tools.setVisible)
-        self.mapping_toggle.toggled.connect(lambda expanded:self.mapping_toggle.setText(('▼ ' if expanded else '▶ ')+'重新建图（可选）'))
+        self.mapping_toggle=ui.disclosure('重新建图',self.mapping_tools);ml.addWidget(self.mapping_toggle)
+        ml.addWidget(self.mapping_tools)
         self.map_name=W.QLineEdit(time.strftime('charging_%Y%m%d_%H%M%S'));self.map_name.setPlaceholderText('新地图名称');mapping_layout.addWidget(self.map_name)
         row=W.QHBoxLayout();mapping_layout.addLayout(row)
         self.mapping_button=self.button('开始重新建图',lambda:self.start_backend('mapping'),row,True)
@@ -173,17 +210,18 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         self.recovery_button=W.QPushButton('关闭定位 / 建图服务');self.recovery_button.clicked.connect(lambda:self.cleanup_services())
         self.recovery_button.setToolTip('关闭本次或上次面板遗留的建图、Nav2 服务；保留底盘和雷达')
         self.map_label=W.QLabel('尚未加载地图');self.map_label.setWordWrap(True);ml.addWidget(self.map_label)
-        self.sensors=W.QLabel('雷达 —   里程计 —   定位 —');self.sensors.setWordWrap(True)
         stations=W.QGroupBox('充电点');mapside.addWidget(stations);sl=W.QVBoxLayout(stations)
-        self.list=W.QListWidget();self.list.setMaximumHeight(65);self.list.currentRowChanged.connect(self.select_station);sl.addWidget(self.list)
+        self.list=W.QListWidget();self.list.setFixedHeight(91);self.list.setItemDelegate(ui.StationDelegate(self.list));self.list.setMouseTracking(True);self.list.currentRowChanged.connect(self.select_station);sl.addWidget(self.list)
         row=W.QHBoxLayout();sl.addLayout(row)
-        self.button('新增',self.add_station,row);self.button('删除',self.delete_station,row);self.button('保存点位',self.save_stations,row,True)
-        self.button('点击地图新增充电停靠点',lambda:self.tool('new_station'),sl)
-        self.button('当前位置新增充电停靠点',lambda:self.capture_pose(new=True),sl)
-        note=W.QLabel('以下坐标仅编辑充电点，不用于车辆初始定位。');note.setWordWrap(True);note.hide();sl.addWidget(note)
+        self.button('新增',self.add_station,row);self.button('删除',self.delete_station,row)
+        self.save_points_button=self.button('保存点位',self.save_stations,row)
+        self.save_points_button.setProperty('role','soft')
+        row=W.QHBoxLayout();sl.addLayout(row)
+        self.button('地图点选新增',lambda:self.tool('new_station'),row)
+        self.button('按当前位置新增',lambda:self.capture_pose(new=True),row)
         self.station_editor=W.QWidget()
-        self.station_details=W.QPushButton('点位参数');self.station_details.setCheckable(True);sl.addWidget(self.station_details)
-        sl.addWidget(self.station_editor);self.station_editor.hide();self.station_details.toggled.connect(self.station_editor.setVisible)
+        self.station_details=ui.disclosure('点位参数与标记',self.station_editor);sl.addWidget(self.station_details)
+        sl.addWidget(self.station_editor)
         sl=W.QVBoxLayout(self.station_editor);sl.setContentsMargins(0,0,0,0)
         self.station_editor.setEnabled(False)
         self.name=W.QLineEdit();self.name.setPlaceholderText('充电点名称');sl.addWidget(self.name)
@@ -200,86 +238,147 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         self.button('地图标充电口',lambda:self.tool('socket'),row)
         self.button('拖出预停靠朝向',lambda:self.tool('dock'),row)
         self.button('记录当前底盘位置为预停靠位',self.capture_pose,sl)
-        self.point_note=W.QLabel('紫色：充电口   蓝色箭头：预停靠位');self.point_note.setWordWrap(True);sl.addWidget(self.point_note)
+        self.point_note=W.QLabel('仅编辑充电点，不改变车辆初始位置。');self.point_note.setWordWrap(True);sl.addWidget(self.point_note)
         nl=navside;nl.setSpacing(4)
         self.nav_help=W.QLabel();self.nav_help.setWordWrap(True);nl.addWidget(self.nav_help);self.nav_help.hide()
         row=W.QHBoxLayout();nl.addLayout(row)
+        self.nav_button.setProperty('role','soft')
         row.addWidget(self.nav_button);row.addWidget(self.stop_button)
         row=W.QHBoxLayout();nl.addLayout(row)
         self.build_assist(row)
+        self.assist_button.setProperty('primary',False);self.assist_button.setProperty('role','soft')
         self.initial_button=self.button('手动标记',lambda:self.tool('initial'),row)
         self.apply_initial_button=self.button('手动应用',self.apply_initial_pose,row)
         self.initial_note=W.QLabel('尚未设置起点');self.initial_note.setWordWrap(True);nl.addWidget(self.initial_note)
+        nl.addWidget(ui.line())
         row=W.QHBoxLayout();nl.addLayout(row)
         self.goal_button=self.button('设置导航目标',lambda:self.tool('goal'),row)
         self.cancel_button=self.button('停止去程',self.cancel_navigation,row)
         row=W.QHBoxLayout();nl.addLayout(row)
-        self.free_go_button=self.button('去程：地图目标',self.navigate_free,row,True)
+        self.free_go_button=self.button('去程：地图目标',self.navigate_free,row)
         self.go_button=self.button('去程：充电点',self.navigate,row,True)
         self.go_status=W.QLabel();self.go_status.setWordWrap(True);nl.addWidget(self.go_status);self.go_status.hide()
         self.record_route=W.QCheckBox('自动记录去程');self.record_route.setChecked(True);self.record_route.hide()
         self.route_note=W.QLabel('尚无去程记录');self.route_note.setWordWrap(True);nl.addWidget(self.route_note)
-        self.return_button=self.button('开始返程',self.request_recorded_return,nl,True);self.return_button.setEnabled(False)
+        row=W.QHBoxLayout();nl.addLayout(row)
+        self.return_button=self.button('开始返程',self.request_recorded_return,row);self.return_button.setEnabled(False)
+        self.return_button.setProperty('role','soft');ui.decorate(self.return_button,'return','#1b4da9')
         self.import_return_button=W.QPushButton('不导入旧轨迹');self.import_return_button.setEnabled(False);self.import_return_button.hide()
         self.return_run_session=None;self.return_hold=CompactReturnPad(self)
         self.return_hold.layout().setContentsMargins(0,0,0,0)
         self.return_hold.start_requested.connect(self.start_return);self.return_hold.cancel_requested.connect(self.stop_return)
         self.return_hold.setEnabled(False);nl.addWidget(self.return_hold);self.return_hold.hide()
-        self.return_stop=self.button('停止返程',self.stop_return,nl)
+        self.return_stop=self.button('停止返程',self.stop_return,row)
         self.return_note=W.QLabel('未准备返程');self.return_note.setWordWrap(True);nl.addWidget(self.return_note)
         self.return_short=W.QCheckBox('短测（3 秒 / 0.15 米）');self.return_short.setChecked(True);nl.addWidget(self.return_short);self.return_short.hide()
         self.nav_label=W.QLabel('尚无导航任务');self.nav_label.setWordWrap(True);nl.addWidget(self.nav_label);self.nav_label.hide()
-        self.nav_failure_note=W.QLabel();self.nav_failure_note.setWordWrap(True);self.nav_failure_note.setStyleSheet('color:#fbbf24;');nl.addWidget(self.nav_failure_note)
-        more=W.QPushButton('导航服务操作');more.setCheckable(True);nl.addWidget(more)
-        extra=W.QWidget();el=W.QVBoxLayout(extra);el.setContentsMargins(0,0,0,0);nl.addWidget(extra);extra.hide();more.toggled.connect(extra.setVisible)
+        extra=W.QWidget();el=W.QVBoxLayout(extra);el.setContentsMargins(0,0,0,0)
+        more=ui.disclosure('导航服务操作',extra);nl.addWidget(more);nl.addWidget(extra)
         self.pause_nav_button=self.button('暂停导航计算',self.pause_navigation_compute,el)
         el.addWidget(self.recovery_button)
         self.build_arm_tools_ui(armside)
-        mapside.addStretch();navside.addStretch();armside.addStretch()
+        self.build_view(center)
+        manual_box=W.QGroupBox('键盘操控');ml=W.QVBoxLayout(manual_box)
+        for box in (manual_box,mapbox,stations):box.layout().setContentsMargins(0,4,0,0)
+        manual_row=W.QHBoxLayout();ml.addLayout(manual_row)
+        self.speed_combo=W.QComboBox()
+        for speed in SPEEDS_M_S:self.speed_combo.addItem('{:.2f} m/s'.format(speed),speed)
+        self.speed_combo.setAccessibleName('键盘速度');manual_row.addWidget(self.speed_combo)
+        self.manual_button=self.button('键盘控制',self.enable_keyboard,manual_row)
+        self.button('停车并退出',lambda:self.keyboard.disarm('用户停车'),manual_row)
+        self.keyboard=KeyboardPad();self.keyboard.released.connect(self.keyboard_released);ml.addWidget(self.keyboard)
+        self.steering_note=W.QLabel('键盘意图 / 里程计反馈：等待数据');self.steering_note.setWordWrap(True);ml.addWidget(self.steering_note)
+        mapside.addWidget(manual_box)
+        for label in (self.initial_note,self.map_label,self.steering_note,self.point_note,self.return_note,self.route_note):
+            label.setProperty('role','detail')
+        for button in (self.cancel_button,self.return_stop):button.setProperty('role','cancel')
+        for column in (mapside,navside,armside):column.addStretch()
+        self.arrange()
 
-        rl=W.QVBoxLayout(center);rl.setContentsMargins(4,8,4,0)
-        row=W.QHBoxLayout();rl.addLayout(row)
-        self.button('地图 / 点位',lambda:self.set_view('saved'),row)
-        self.button('实时建图',lambda:self.set_view('live'),row)
+    def build_view(self, center):
+        rl=W.QVBoxLayout(center);rl.setContentsMargins(1,1,1,1);rl.setSpacing(0)
+        head=W.QFrame();head.setObjectName('sectionHead');rl.addWidget(head)
+        row=W.QHBoxLayout(head);row.setContentsMargins(9,3,11,0);row.setSpacing(4)
+        saved=self.button('地图 / 点位',lambda:self.set_view('saved'),row)
+        live=self.button('实时建图',lambda:self.set_view('live'),row)
         self.camera_button=W.QPushButton('相机');self.camera_button.setObjectName('camera')
-        self.camera_button.setCheckable(True);self.camera_button.setMinimumWidth(86)
+        self.camera_button.setCheckable(True)
         self.camera_button.setToolTip('显示 ICP 和 V3 的实时画面与充电口坐标轴，不单独打开相机')
         row.addWidget(self.camera_button);row.addStretch()
-        self.build_arm_status_ui(rl)
+        self.page_buttons={'saved':(saved,'map'),'live':(live,'scan'),'camera':(self.camera_button,'camera')}
+        for button,icon in self.page_buttons.values():
+            button.setProperty('role','tab')
+        self.selected_station=W.QLabel();self.selected_station.setObjectName('selectedStation')
+        self.selected_station.setTextFormat(QtCore.Qt.PlainText);row.addWidget(self.selected_station)
+        self.log_toggle=W.QPushButton('日志');self.log_toggle.setCheckable(True)
+        self.log_toggle.setProperty('role','tool');ui.decorate(self.log_toggle,'log');row.addWidget(self.log_toggle)
+        self.log_toggle.setToolTip('查看运行记录与传感器读数')
+        self.nav_failure_note=W.QLabel();self.nav_failure_note.setWordWrap(True)
+        self.nav_failure_note.setProperty('role','alert')
+        rl.addWidget(self.nav_failure_note);self.nav_failure_note.hide()
         self.views=W.QStackedWidget();rl.addWidget(self.views,1)
         map_page=W.QWidget();self.views.addWidget(map_page)
         self.camera_page=CameraPage(self.offline);self.views.addWidget(self.camera_page)
         self.camera_button.toggled.connect(self.views.setCurrentIndex)
         self.camera_test=None
-        map_layout=W.QVBoxLayout(map_page);map_layout.setContentsMargins(0,0,0,0)
-        tools=W.QHBoxLayout();map_layout.addLayout(tools)
-        self.hint=W.QLabel('中键拖图 · 滚轮缩放 · 右键取消标点');self.hint.setWordWrap(True);tools.addWidget(self.hint,1)
-        self.button('平移 / 取消绘制',lambda:self.tool(None),tools);self.button('适应地图',lambda:self.canvas.fit_map(),tools)
-        manual_box=W.QGroupBox('键盘操控 · YCHD 底盘');ml=W.QVBoxLayout(manual_box)
-        for box in (manual_box,mapbox,stations):box.layout().setContentsMargins(5,4,5,4)
-        manual_row=W.QHBoxLayout();ml.addLayout(manual_row)
-        self.speed_combo=W.QComboBox()
-        for speed in SPEEDS_M_S:self.speed_combo.addItem('{:.2f} m/s'.format(speed),speed)
-        manual_row.addWidget(W.QLabel('速度'));manual_row.addWidget(self.speed_combo)
-        self.manual_button=self.button('键盘控制',self.enable_keyboard,manual_row,True)
-        self.button('停车并退出',lambda:self.keyboard.disarm('用户停车'),manual_row)
-        self.keyboard=KeyboardPad();self.keyboard.released.connect(self.keyboard_released);ml.addWidget(self.keyboard)
-        self.steering_note=W.QLabel('键盘意图 / 里程计反馈：等待数据');self.steering_note.setWordWrap(True);ml.addWidget(self.steering_note)
-        mapside.insertWidget(1,manual_box)
+        map_layout=W.QVBoxLayout(map_page);map_layout.setContentsMargins(0,0,0,0);map_layout.setSpacing(0)
+        tools=W.QHBoxLayout();tools.setContentsMargins(14,5,9,5);map_layout.addLayout(tools)
+        self.hint=W.QLabel('中键拖动 · 滚轮缩放 · 右键取消');self.hint.setWordWrap(True)
+        self.hint.setProperty('role','detail');tools.addWidget(self.hint,1)
+        cancel=self.button('平移 / 取消',lambda:self.tool(None),tools)
+        fit=self.button('适应地图',lambda:self.canvas.fit_map(),tools)
+        for button,icon in ((cancel,'drag'),(fit,'fit')):
+            button.setProperty('role','tool');ui.decorate(button,icon)
+        cancel.setToolTip('切回平移并取消绘制，保留已保存点位')
         self.canvas=MapCanvas();self.canvas.setMinimumSize(400,180);map_layout.addWidget(self.canvas,1)
         self.wall_note=W.QLabel();self.wall_note.setWordWrap(True)
-        self.wall_note.setStyleSheet('color:#ffb454;');self.wall_note.hide();map_layout.addWidget(self.wall_note)
+        self.wall_note.setProperty('role','alert');self.wall_note.hide();map_layout.addWidget(self.wall_note)
+        footer=W.QHBoxLayout();footer.setContentsMargins(14,6,14,6);footer.setSpacing(2)
+        self.map_footer=footer
+        map_layout.addLayout(footer)
+        legend=W.QHBoxLayout();legend.setSpacing(12);footer.addLayout(legend)
+        for color,text in (('#13784d','底盘'),('#2059c6','预停靠'),('#7844b7','充电口'),('#b37303','初始位姿')):
+            key=W.QLabel(f'<span style="color:{color}">●</span>&nbsp; {text}')
+            key.setProperty('role','detail');legend.addWidget(key)
+        legend.addStretch()
+        self.cursor_position=W.QLabel('X  —    Y  —  m');self.cursor_position.setProperty('role','detail')
+        self.cursor_position.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignVCenter)
+        footer.addWidget(self.cursor_position)
         self.views.currentChanged.connect(self.repaint_map)
         self.canvas.poseDrawn.connect(self.pose_drawn)
         self.canvas.operationCanceled.connect(self.cancel_map_operation)
-        self.canvas.cursorWorld.connect(lambda x,y:self.statusBar().showMessage('地图坐标 X {:.3f} m   Y {:.3f} m'.format(x,y)))
-        rl.addWidget(self.sensors)
-        self.pose_label=W.QLabel('底盘位姿：等待定位');self.pose_label.setWordWrap(True);rl.addWidget(self.pose_label)
-        self.logview=W.QPlainTextEdit();self.logview.setReadOnly(True);self.logview.setMaximumBlockCount(700);self.logview.setMaximumHeight(80);rl.addWidget(self.logview);self.logview.hide()
-        self.log_toggle=W.QPushButton('显示日志');self.log_toggle.setCheckable(True);self.log_toggle.toggled.connect(self.logview.setVisible);row.addWidget(self.log_toggle)
-        self.log_path=W.QLabel('日志：'+str(self.logdir));self.log_path.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse);self.log_path.hide();rl.addWidget(self.log_path)
-        for section in self.module_sections:
-            for layout in section.findChildren(W.QVBoxLayout):layout.setSpacing(4)
+        self.canvas.cursorWorld.connect(self.show_cursor)
+        rl.addWidget(ui.line())
+        self.build_arm_status_ui(rl)
+        rl.addWidget(ui.line())
+        bottom=W.QHBoxLayout();rl.addLayout(bottom);bottom.setContentsMargins(14,8,14,8)
+        bottom.addWidget(ui.icon_label('cross','#465d77',16))
+        self.pose_label=W.QLabel('底盘位姿 · 等待定位');self.pose_label.setWordWrap(True)
+        self.pose_label.setObjectName('position');bottom.addWidget(self.pose_label,1)
+        details=W.QWidget();rl.addWidget(details)
+        log=W.QVBoxLayout(details);log.setContentsMargins(12,0,12,8);log.setSpacing(4)
+        self.logview=W.QPlainTextEdit();self.logview.setObjectName('events')
+        self.logview.setReadOnly(True);self.logview.setMaximumBlockCount(700);self.logview.setFixedHeight(93)
+        log.addWidget(self.logview)
+        self.log_path=W.QLabel('日志：'+str(self.logdir));self.log_path.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+        self.log_path.setWordWrap(True)
+        for label in (self.sensors,self.power_label,self.log_path):
+            label.setProperty('role','detail');label.setSizePolicy(W.QSizePolicy.Ignored,W.QSizePolicy.Preferred)
+            log.addWidget(label)
+        details.hide();self.log_toggle.toggled.connect(details.setVisible)
+        self.update_page_tabs()
+
+    def show_cursor(self,x,y):
+        self.cursor_position.setText('X  {:.3f}    Y  {:.3f}  m'.format(x,y))
+
+    def update_page_tabs(self):
+        current='camera' if self.camera_button.isChecked() else self.view_mode
+        if current==getattr(self,'selected_page',None):return
+        self.selected_page=current
+        for page,(button,icon) in self.page_buttons.items():
+            active=page==current
+            ui.tag(button,'active' if active else '')
+            ui.decorate(button,icon,'#1a53b8' if active else '#58687a',17)
 
     def follow_test_camera(self):
         # A manual switch back to the map stays in effect for this invocation.
@@ -293,14 +392,27 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
-        compact=event.size().height()<900
-        if compact==getattr(self,'compact',None):return
-        self.compact=compact
-        self.list.setMaximumHeight(36 if compact else 65)
-        self.keyboard.setMinimumHeight(34 if compact else 52)
+        self.arrange()
+
+    def arrange(self):
+        compact=self.height()<900
+        narrow=self.width()<1250
+        if (compact,narrow)==getattr(self,'density',None):return
+        self.density=(compact,narrow)
+        gap=6 if narrow or compact else 12
+        self.workspace_layout.setContentsMargins(gap,gap,gap,gap)
+        self.workspace_layout.setSpacing(gap)
+        if self.list.currentItem():self.list.scrollToItem(self.list.currentItem())
+        self.keyboard.setMinimumHeight(34 if compact else 48)
+        self.map_footer.setDirection(W.QBoxLayout.TopToBottom if narrow else W.QBoxLayout.LeftToRight)
+        if narrow:self.selected_station.hide()
+        else:self.selected_station.show()
         for section in self.module_sections:
-            section.setStyleSheet('QGroupBox {margin-top:10px;padding:6px 4px 3px;} QGroupBox QPushButton {padding:2px 4px;}' if compact else '')
-            for layout in section.findChildren(W.QVBoxLayout):layout.setSpacing(2 if compact else 4)
+            section.setStyleSheet('QPushButton {font-size:13px;min-height:20px;padding:2px 4px;} QGroupBox {padding-top:21px;} QGroupBox::title {padding-top:4px;}' if compact or narrow else '')
+            inset=8 if narrow or compact else 13
+            section.layout().setContentsMargins(inset,gap,inset,5)
+            for layout in section.findChildren(W.QVBoxLayout):layout.setSpacing((2 if narrow else 4) if compact else 8)
+            for layout in section.findChildren(W.QHBoxLayout):layout.setSpacing(4 if narrow else 7)
 
     def number(self,layout,label,minimum=-10000,maximum=10000):
         layout.addWidget(W.QLabel(label));n=W.QDoubleSpinBox();n.setRange(minimum,maximum);n.setDecimals(3);n.setSingleStep(.05);layout.addWidget(n);return n
@@ -341,6 +453,7 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         if selected>=0:self.map_combo.setCurrentIndex(selected)
         if not after_save:
             self.view_mode='saved';self.camera_button.setChecked(False)
+        self.update_page_tabs()
         if self.view_mode=='saved':self.canvas.set_document(doc)
         # A row number can silently point to a different dock after editing the map.
         saved=self.panel_prefs
@@ -358,6 +471,8 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
                     self.initial_pose=tuple(saved['pose']);self.initial_map=(doc.yaml_path,doc.fingerprint)
                     self.log('已恢复保存的起点参考；尚未应用定位，请核实现车位置',pose_m_rad=self.initial_pose)
             except (OSError,ValueError,KeyError) as error:self.log('无法恢复起点参考：'+str(error))
+        # The station selection may have painted the previous map's start pose.
+        self.repaint_map()
         self.update_navigation_ui()
         self.log('已加载地图 '+str(path),map_sha256=doc.fingerprint)
         return True
@@ -390,6 +505,8 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         i=self.list.currentRow()
         point=self.stations.points[i] if i>=0 else None
         name=point['name'] if point else '请选点'
+        self.selected_station.setText('选中  '+self.selected_station.fontMetrics().elidedText(name,QtCore.Qt.ElideMiddle,100) if point else '')
+        self.selected_station.setToolTip(name if point else '')
         self.go_button.setText('去程：'+self.go_button.fontMetrics().elidedText(name,QtCore.Qt.ElideMiddle,82).replace('&','&&'))
         self.update_navigation_ui(refresh_tools=False)
         if self.stations.dirty:return
@@ -507,7 +624,7 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
             if self.stopping_backend or not self.navigation_map_matches():self.error('定位已停止或地图已切换，未应用初始位置。');return
             try:self.require_arm_idle()
             except (OSError,ValueError) as error:self.error(str(error));return
-            self.nav_failure_note.clear()
+            self.nav_failure_note.clear();self.nav_failure_note.hide()
             self.bridge.commands.put(('initial',self.initial_pose))
             self.log('已请求应用初始位置，请检查雷达与地图是否重合',pose_m_rad=self.initial_pose)
 
@@ -677,10 +794,11 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         label='重新建图' if mode=='mapping' else '定位与导航（'+Path(self.document.yaml_path).name+'）'
         if not self.confirm('启动'+label+'？设备未连接时将自动连接。\n启动本身不会发送导航目标。'):return
         if not self.start_devices():return
-        self.backend_failure='';self.stopping_backend=False;self.nav_output_buffer='';self.nav_failure_note.clear()
+        self.backend_failure='';self.stopping_backend=False;self.nav_output_buffer='';self.nav_failure_note.clear();self.nav_failure_note.hide()
         self.bridge.reset_view()
         self.camera_button.setChecked(False)
         self.view_mode='live' if mode=='mapping' else 'saved'
+        self.update_page_tabs()
         if mode=='navigation':self.canvas.set_document(self.document)
         else:
             self.live_document=None
@@ -708,10 +826,12 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
             lines=self.nav_output_buffer.split('\n');self.nav_output_buffer=lines.pop()
             for line in lines:
                 if 'Starting point in lethal space' in line:
-                    self.nav_failure_note.setText('无法规划：当前车体起始轮廓与代价地图障碍冲突。请核对初始定位、雷达与地图重合及车体尺寸；改终点不能解决起点冲突。')
+                    self.nav_failure_note.setText('地图上起点车身与障碍重叠，无法规划。请核对初始定位、雷达与地图是否重合及车体尺寸。只改终点无法解决。')
+                    self.nav_failure_note.show()
                     self.log('导航规划失败：起点碰撞',raw=line.strip())
                 elif 'goal is occupied' in line:
-                    self.nav_failure_note.setText('无法规划：目标位置被占用。请核对目标位置与车头朝向。')
+                    self.nav_failure_note.setText('目标位置被占用。请核对目标位置与车头朝向。')
+                    self.nav_failure_note.show()
                     self.log('导航规划失败：目标占用',raw=line.strip())
         for line in text.splitlines():
             self.logview.appendPlainText(line)
@@ -835,7 +955,7 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         previous=self.chassis_session
         self.chassis_session=session;self.imported_return_plan=None
         if previous:previous.stop('新导航请求，旧记录不自动恢复',time.monotonic())
-        self.nav_failure_note.clear()
+        self.nav_failure_note.clear();self.nav_failure_note.hide()
         self.target=pose
         self.log('请求前往 '+label,pose_m_rad=pose,map_sha256=self.document.fingerprint)
     def update_route(self):
@@ -999,7 +1119,7 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         elif self.cleanup:block='正在关闭服务，等待进程退出'
         elif self.docking_active:
             block='机械臂占用底盘 · '+('工具运行中或状态核对中，请等待结束' if self.arm_tool_busy() else
-                '现场确认收拢、退枪和线缆安全后，点右侧“03 机械臂 → 已收拢，释放底盘”')
+                '现场确认收拢、退枪和线缆安全后，点右侧“机械臂 → 已收拢，释放底盘”')
         elif s.get('return_active'):block='返程已准备或正在执行，连接操作暂不可用'
         elif time.monotonic()<self.feedback_clear_at:block='设备已退出，等待旧反馈过期'
         elif not self.graph_ready:block='正在读取 ROS 设备状态'
@@ -1054,6 +1174,7 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         elif not block and issue and (self.base_process or self.latest.get('odom_age',math.inf)<=1):note=issue
         else:note='停止按钮仅停止底盘，不控制机械臂。'
         self.stop_note.setText(note)
+        ui.tag(self.stop_note,'warn' if stopped or reset_pending else '')
         details='\n'.join(str(x) for x in (a.get('fault'),a.get('graph_reason'),a.get('release_errors'),
             (a.get('driver_watchdog_state') or {}).get('reason')) if x)
         self.stop_note.setToolTip(details or note)
@@ -1084,8 +1205,9 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         else:phase='定位未启动';hint='地图已加载，可先标车辆位置，点击“启动定位与导航”后应用初始位置。' if loaded else '先加载已有地图，也可以独立使用设备连接和键盘操控。'
         if recovery:phase='底盘运动未放行 · '+phase
         elif stopped:phase='底盘运动未放行 · '+phase
-        self.state.setText(map_text+'\n'+phase);self.nav_help.setToolTip(hint);self.nav_help.setText(phase)
-        self.state.setToolTip(hint)
+        self.state.setText(phase);self.nav_help.setToolTip(hint);self.nav_help.setText(phase)
+        self.state.setToolTip(map_text+'\n'+hint)
+        ui.tag(self.state,'warn' if stopped or self.backend_failure else '')
         self.initial_button.setEnabled(loaded and not busy)
         self.initial_button.setToolTip('先结束当前导航任务' if busy else '只标记位置和朝向；加载地图后即可使用，无需充电点')
         self.goal_button.setEnabled(loaded)
@@ -1171,6 +1293,7 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
         self.release_arm_hold()
 
     def repaint_map(self):
+        self.update_page_tabs()
         if self.views.currentIndex()!=0:return
         if self.assist_preview is not None:
             r=self.assist_preview
@@ -1199,18 +1322,19 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
                 '✓' if s['odom_age']<=1 else '等待','✓' if s['pose_age']<=1 else '等待初始位置/TF'))
             if s['pose'] and s['pose_age']<=1:
                 x,y,a=s['pose'];self.pose_label.setText('底盘 X {:.3f} m   Y {:.3f} m   朝向 {:.1f}°   v {:.3f} m/s'.format(x,y,math.degrees(a),s['velocity'][0]))
-            else:self.pose_label.setText('底盘位姿：暂无新鲜 map → base_footprint 定位')
+            else:self.pose_label.setText('底盘位姿 · 暂无有效定位')
             status=s['status']+(' · 剩余 {:.2f} m'.format(s['distance']) if s['distance'] is not None else '')
             self.nav_label.setText(status)
             if self.target and s.get('goal_status')==4 and s['pose_age']<=1:
                 p=s['pose'];err=math.hypot(p[0]-self.target[0],p[1]-self.target[1]);angle=math.atan2(math.sin(p[2]-self.target[2]),math.cos(p[2]-self.target[2]))
                 self.nav_label.setText('导航成功（Nav2容差）· 定位误差 {:.3f} m / {:.1f}°\n不是对接许可；等待连续停稳并现场确认'.format(err,abs(math.degrees(angle))))
         self.power_label.setText(power_text(self.latest.get('power',{}),self.latest.get('power48',{})))
+        self.update_readouts()
         target=self.latest.get('manual_target',(0.,0.)) if self.latest.get('manual') else (0.,0.)
         if not self.offline and self.latest.get('odom_age',math.inf)<=1:
             v,w=self.latest['velocity']
             self.steering_note.setText('键盘意图 {:.3f} m/s · {:+.3f} rad/s\n里程计 {:.3f} m/s · {:+.3f} rad/s（非舵角）'.format(*target,v,w))
-        else:self.steering_note.setText('键盘意图 / 里程计反馈不可用；不是舵角测量')
+        else:self.steering_note.setText('暂无键盘指令与里程计对照')
         self.speed_combo.setEnabled(not self.keyboard.armed)
         can_start=not self.offline and self.backend is None and not self.disconnecting and time.monotonic()>=self.feedback_clear_at
         self.mapping_button.setEnabled(can_start)
@@ -1226,7 +1350,11 @@ class Window(AssistUi, ArmToolsUi, W.QMainWindow):
             self.route_note.setText(route)
             self.route_note.setToolTip(self.go_status.toolTip())
         self.cancel_button.setEnabled(bool(self.latest.get('busy')))
-        if self.stations:self.point_note.setText(('● 有未保存修改' if self.stations.dirty else '✓ 点位已保存 / 无修改')+'\n紫色充电口 · 蓝色预停靠')
+        if self.stations:
+            dirty=self.stations.dirty or self.form_dirty
+            self.point_note.setText(('有未保存修改' if dirty else '点位已保存')+' · 不改变车辆初始位置')
+            self.save_points_button.setText('保存修改' if dirty else '保存点位')
+            ui.tag(self.save_points_button,'unsaved' if dirty else '')
         if self.cleanup:
             for button in (self.connect_button,self.disconnect_button,self.nav_button,self.mapping_button,self.manual_button,self.initial_button,self.apply_initial_button,self.go_button,self.free_go_button,self.recovery_button,self.stop_button):button.setEnabled(False)
         else:self.recovery_button.setEnabled(not self.offline)

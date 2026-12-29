@@ -8,26 +8,19 @@ A mobile base carries the connector to a vehicle. A Nova2 arm then uses a wrist 
 
 > This is a supervised insertion research platform. The [public configuration](config/README.md) disables base motion. Joint arrival cannot establish contact force, latching or electrical engagement. Unattended charging acceptance and GB/T certification remain open.
 
-## System architecture
-
-[![The operator requests navigation, linked test or recorded return. One arbiter controls base velocity. Standstill feedback gates arm alignment.](docs/assets/system-architecture.en.svg)](docs/ARCHITECTURE.en.md)
-
-Solid arrows carry requests and commands. Dashed arrows carry odometry and status. **After arrival the operator can choose return directly or try docking first.** Return requires an eligible trip, the same odometry session and available base control. It can proceed without a successful arm cycle.
-
-| Stage | What the system does | Read the code |
-| --- | --- | --- |
-| Approach | Lidar helps check the initial pose. Nav2 drives to a staging pose, with speed limits near the station. The panel records driver odometry along the way. | [Localization and parking](src/charging_robot/navigation/) · [Arbitration](src/charging_robot/control/) |
-| Find the inlet | ICP first registers a point cloud from Home. If the estimate remains unstable, a clear direction and valid path and clearance checks allow one viewpoint change. ICP resumes at rest. | [Vision](patches/jetson/charging_socket_vision/) · [Observation](patches/jetson/nova2_tools/view_trial.py) |
-| Align and insert | After camera alignment, V3 estimates pose from seven holes. MoveIt plans the connector approach and axial insertion. Insertion requires separate confirmation. | [Workflow](patches/jetson/nova2_tools/charge_robot.sh) · [Execution checks](patches/jetson/nova2_tools/panel_steps.py) |
-| Home and return | `Home` handles withdrawal and arm homing. Base return starts separately and tracks the recorded poses in reverse order. | [Arm homing](patches/jetson/nova2_tools/return_to_initial_pose.py) · [Route tracking](src/charging_robot/returning/raw_odom_mode.py) |
-
-[Full-size diagram](docs/assets/system-architecture.en.svg) · **[Explore the architecture](docs/ARCHITECTURE.en.md)** · [Standstill and control ownership](docs/ARCHITECTURE.en.md#parking) · [ICP to V3 handoff](docs/ARCHITECTURE.en.md#vision) · [Why return uses raw odometry](docs/ARCHITECTURE.en.md#return)
-
 ## Operator panel
 
-![Offline panel with two example stations, base controls and arm tools on a synthetic map](docs/assets/panel-offline.png)
+*Both screenshots show the offline panel with a synthetic map and a simulated camera frame.*
 
-*Offline screenshot with a synthetic map. During linked operation the camera page shows ICP cloud samples or V3 features with coordinate axes. It reuses the active vision process's frames without opening a second camera stream.*
+[![Map and station view in the charging robot workstation](images/panel-map-1229.png)](images/panel-map-1229.png)
+
+Check lidar, odometry, localization and power across the top. Choose a station on the left, check the staging pose and heading on the map, then use the controls on the right to request navigation or an arm operation. **The red stop button controls only the base.**
+
+[![Read-only camera view with the vision stage and pose overlay](images/panel-camera-1229.png)](images/panel-camera-1229.png)
+
+Switch to **相机** to see the active vision process. ICP shows depth samples and V3 highlights the inlet features. Axes describe a single measurement. The panel reports a stable ICP lock and an arm stop latch separately. Opening this page never starts a second capture.
+
+The December 29, 2026 workstation was installed on Jetson. The additional camera recheck after a direct Home lock in the public branch has only been tested offline. [Offscreen checks and replay results](docs/VALIDATION.md#panel-1229) cover the layout and handoffs. A complete run with the new panel and a moving robot is still pending.
 
 ### Preview without hardware
 
@@ -38,6 +31,21 @@ bash start.sh --offline
 ```
 
 Open a map YAML file and edit station markers without connecting to ROS or devices. Site maps stay local. The [usage guide](docs/HOW_TO_USE.en.md) also covers model viewing and a planning-only demonstration.
+
+## System architecture
+
+[![The operator requests navigation, linked test or recorded return. One arbiter controls base velocity. Standstill feedback gates arm alignment.](docs/assets/system-architecture.en.svg)](docs/ARCHITECTURE.en.md)
+
+Solid arrows carry requests and commands. Dashed arrows carry odometry and status. **After arrival the operator can choose return directly or try docking first.** Return requires an eligible trip, the same odometry session and available base control. It can proceed without a successful arm cycle.
+
+| Stage | What the system does | Read the code |
+| --- | --- | --- |
+| Approach | Lidar helps check the initial pose. Nav2 drives to a staging pose, with speed limits near the station. The panel records driver odometry along the way. | [Localization and parking](src/charging_robot/navigation/) · [Arbitration](src/charging_robot/control/) |
+| Find the inlet | A steady ICP lock at Home skips the move. Otherwise, the arm may change viewpoint once after checks. Once stationary, it allows up to 20 seconds for seven consistent measurements and finishes as soon as they agree. | [Vision](patches/jetson/charging_socket_vision/) · [Observation](patches/jetson/nova2_tools/view_trial.py) |
+| Align and insert | After camera alignment, V3 estimates pose from seven holes. MoveIt plans the connector approach and axial insertion. Insertion requires separate confirmation. | [Workflow](patches/jetson/nova2_tools/charge_robot.sh) · [Execution checks](patches/jetson/nova2_tools/panel_steps.py) |
+| Home and return | `Home` handles withdrawal and arm homing. Base return starts separately and tracks the recorded poses in reverse order. | [Arm homing](patches/jetson/nova2_tools/return_to_initial_pose.py) · [Route tracking](src/charging_robot/returning/raw_odom_mode.py) |
+
+[Full-size diagram](docs/assets/system-architecture.en.svg) · **[Explore the architecture](docs/ARCHITECTURE.en.md)** · [Standstill and control ownership](docs/ARCHITECTURE.en.md#parking) · [ICP to V3 handoff](docs/ARCHITECTURE.en.md#vision) · [Why return uses raw odometry](docs/ARCHITECTURE.en.md#return)
 
 ## Source and deployment
 

@@ -40,7 +40,12 @@ def wait(stage,timeout=100):
             return
         if stage=='camera':
             if request.get('requested_at',0)>=started:
-                if request.get('status')=='failed':raise RuntimeError(str(request.get('error')))
+                if request.get('status')=='failed':
+                    if request.get('unstable_home'):
+                        finish('failed',request['error'])
+                        print('[原位复核] '+request['error'],flush=True)
+                        raise SystemExit(75)
+                    raise RuntimeError(str(request.get('error')))
                 if request.get('status')=='complete':
                     raise RuntimeError('本次相机轨迹缺失、过期或与规划记录不一致，请重新 cam-plan')
         else:

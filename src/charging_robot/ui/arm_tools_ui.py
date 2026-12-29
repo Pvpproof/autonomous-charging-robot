@@ -6,6 +6,7 @@ from pathlib import Path
 import time
 import uuid
 from PyQt5 import QtCore, QtWidgets as W
+import charging_robot.ui.panel_style as ui
 from charging_robot.arm.arm_tools_guard import base_tool_reason, independent_tool_reason
 from charging_robot.arm.arm_process_guard import active_arm_tools, SETUP_ACTIONS
 from charging_robot.shared.model import write_json
@@ -49,36 +50,41 @@ class ArmToolsUi:
         self.arm_scan=None
 
     def build_arm_tools_ui(self, layout):
-        group = W.QGroupBox('独立工具');layout.addWidget(group)
-        box = W.QVBoxLayout(group)
+        box = layout
         row = W.QHBoxLayout();box.addLayout(row)
-        self.arm_bringup_button = self.button('连接 (bringup)', lambda:self.start_arm_tool('bringup'), row)
-        self.arm_disconnect_button = self.button('断开 (disconnect)', lambda:self.start_arm_tool('disconnect'), row)
+        self.arm_bringup_button = self.button('连接机械臂', lambda:self.start_arm_tool('bringup'), row)
+        self.arm_disconnect_button = self.button('断开机械臂', lambda:self.start_arm_tool('disconnect'), row)
         row = W.QHBoxLayout();box.addLayout(row)
-        self.arm_enable_button = self.button('使能 (enable)', lambda:self.start_arm_tool('enable'), row)
-        self.arm_disable_button = self.button('取消使能 (disable)', lambda:self.start_arm_tool('disable'), row)
+        self.arm_enable_button = self.button('使能', lambda:self.start_arm_tool('enable'), row)
+        self.arm_disable_button = self.button('取消使能', lambda:self.start_arm_tool('disable'), row)
         self.arm_setup_buttons = (self.arm_bringup_button,self.arm_disconnect_button,self.arm_enable_button,self.arm_disable_button)
         row = W.QHBoxLayout();box.addLayout(row)
-        self.arm_test_button = self.button('charge_robot test', lambda:self.start_arm_tool('test'), row, True)
-        self.arm_observe_button = self.button('固定扫描', lambda:self.start_arm_tool('test',observe=True), row)
+        self.arm_test_button = self.button('运行测试  TEST', lambda:self.start_arm_tool('test'), row, True)
+        self.arm_observe_button = self.button('仅固定扫描', lambda:self.start_arm_tool('test',observe=True), row)
+        ui.decorate(self.arm_test_button,'play','#ffffff',16)
+        self.arm_disable_button.setProperty('role','soft')
         self.view_timer = QtCore.QTimer(self.arm_observe_button)
         self.view_timer.timeout.connect(self._refresh_view)
-        self.arm_home_button = self.button('charge_robot home', lambda:self.start_arm_tool('home'), box)
-        self.arm_note = W.QLabel('test 在面板确认，独立扫描按终端提示确认。')
+        self.arm_home_button = self.button('退枪 / 回位  HOME', lambda:self.start_arm_tool('home'), box)
+        ui.decorate(self.arm_home_button,'home')
+        self.arm_note = W.QLabel('测试在面板确认，固定扫描按终端提示确认。')
+        self.arm_note.setProperty('role','notice')
         self.arm_note.setWordWrap(True);box.addWidget(self.arm_note)
         self.docking_release_button = self.button('已收拢，释放底盘', self.release_arm_hold, box)
         self.docking_release_button.setToolTip('现场确认已停稳收拢、枪头退出且线缆安全后释放底盘。不会自动移动，也不会清除控制故障。')
-        self.docking_release_button.setStyleSheet('QPushButton:enabled {background:#754709;color:#ffedba;border:1px solid #f5b64a;font-weight:bold;}')
-        warning = W.QLabel('底盘停车不控制机械臂。');box.addWidget(warning)
+        self.docking_release_button.setProperty('role','warn')
+        warning=W.QHBoxLayout();warning.setSpacing(6);box.addLayout(warning)
+        warning.addWidget(ui.icon_label('alert','#983d18',16))
+        label=W.QLabel('停止底盘不会停止机械臂。');label.setProperty('role','warning');warning.addWidget(label,1)
         self.docking_button = self.arm_test_button  # Common base-conflict button list.
 
     def build_arm_status_ui(self,layout):
-        row=W.QHBoxLayout();layout.addLayout(row)
+        row=W.QHBoxLayout();layout.addLayout(row);row.setContentsMargins(8,6,8,6);row.setSpacing(8)
         self.arm_lock_label=W.QLabel()
         self.arm_icp_label=W.QLabel()
         for label in (self.arm_lock_label,self.arm_icp_label):
-            label.setTextFormat(QtCore.Qt.PlainText)
-            label.setAlignment(QtCore.Qt.AlignCenter)
+            label.setObjectName('lockStatus');label.setTextFormat(QtCore.Qt.PlainText)
+            label.setAlignment(QtCore.Qt.AlignCenter);label.setWordWrap(True)
             row.addWidget(label,1)
         self.arm_lock_label.setToolTip('显示机械臂适配器的保护锁。未锁不代表已停稳或允许动作。没有实时反馈时无法确认。')
         self.arm_icp_label.setToolTip('仅显示本次定位进度。ICP 锁定表示找到了充电口，不代表机械臂保护锁状态。')
@@ -95,14 +101,14 @@ class ArmToolsUi:
         protection=view.get('protection')
         if protection=='locked':
             hint={'home':'先 home','disable':'需取消使能'}.get(view.get('recovery'),'现场核查')
-            lock,color='已锁 · '+hint,'#ffabab'
+            lock,color='已锁 · '+hint,'danger'
         elif protection=='released':
-            lock,color='已解除 · 适配器退出','#b8c8d9'
+            lock,color='已解除 · 适配器退出','quiet'
         elif protection=='unlocked':
-            lock,color='未锁','#75e3c6'
+            lock,color='未锁','quiet'
         else:
             lock='未知 · '+('适配器离线' if protection=='inactive' else '无有效反馈')
-            color='#ffcf82'
+            color='warn'
         phase=view.get('icp','unknown' if invocation else 'idle')
         # A short final failure can fall between two UI ticks. Keep only that
         # result for this invocation, never an old pose lock or protection state.
@@ -112,16 +118,18 @@ class ArmToolsUi:
         direction={'left':'左前','center':'正前','right':'右前'}.get(view.get('direction'))
         if direction and view.get('forward_mm'):
             direction+=' '+str(view['forward_mm'])+' mm'
+        if direction and view.get('contacts'):
+            direction='触点粗找 · '+direction
         icp={'idle':'待机','home':'原位观察','locked':'已锁定','unlocked':'未锁定',
              'handoff':'本轮已锁定 · 已交接',
              'ready':('准备'+direction) if direction else '方向待确认',
              'moving':(direction or '移动中')+' · 暂停定位','recheck':'停稳重看','missed':'本轮未锁定'}.get(phase,'未知 · 无有效反馈')
-        icp_color={'locked':'#75e3c6','unlocked':'#ffcf82','missed':'#ffcf82','idle':'#b8c8d9','unknown':'#ffcf82'}.get(phase,'#86d5ff')
+        icp_color={'locked':'good','unlocked':'warn','missed':'warn','idle':'quiet','unknown':'warn'}.get(phase,'active')
         for label,text,tint in ((self.arm_lock_label,'机械臂保护锁  '+lock,color),
                                 (self.arm_icp_label,'ICP 定位  '+icp,icp_color)):
             if text!=label.text():
                 label.setText(text)
-                label.setStyleSheet('background:#172638;border-radius:5px;padding:4px;font-weight:bold;color:'+tint+';')
+                ui.tag(label,tint)
 
     def arm_tool_active(self):
         return bool(self.arm_waiting_hold or self.arm_waiting_pause or
@@ -195,14 +203,15 @@ class ArmToolsUi:
                 preview=view_base.evidence(state,'preview',held=False)['identity']
                 text=('确认开始本轮 test，自动执行观察、相机预对准和枪头预备？' if scan_test else '只做固定扫描？')
                 text+=('\n请确认底盘停稳、机械臂在 home、枪头已退出、样件固定且未通电。'
-                       '\n原位锁定就不扫描。选步仍留 200 毫米，移动中全图最近点须 ≥ 150 毫米加剩余前移量。'
-                       '\n未锁定且黑色充电口轮廓唯一稳定时，按偏差选左前、正前或右前。'
+                       '\n原位稳定锁定就不换位。选步留 200 毫米，移动中全图最近点须 ≥ 150 毫米加剩余前移量。'
+                       '\n未锁定或反复丢锁时，按唯一稳定的口沿选择左前、正前或右前。'
                        '\n只走一段，镜头横移最多 40 毫米，沿镜头前移 50～130 毫米，优先靠近。'
                        '\n按 Home 估算抬高约 9～30 毫米，最长斜线约 145 毫米。只调整观察位。'
                        '\n新增路线按需增加第 2、3 关节行程，最多 31°、36°，其余仍为 18°。'
                        '\n找口最高 11 毫米/秒。移动中保持深度保护，停稳再做 ICP。'
                        '\n请检查整臂、枪体、支架、线缆和下方盲区，确认周围无人、急停可用。')
-                text+=('\n选择“是”后，前 45 秒内可自动观察一次。锁定后将在本轮确认起 120 秒内'
+                text+=('\n口沿不全时允许按触点排列和局部深度选择观察方向，停稳后仍须 ICP 锁定。'
+                       '\n选择“是”后，前 45 秒内可自动观察一次。锁定后将在本轮确认起 120 秒内'
                        '\n按顺序自动执行 ICP 预对准和 V3 枪头预备，不再等回车。请留在现场。'
                        '\n插入前还需在面板单独确认。规划或复核失败即中止，不自动重试或回位。' if scan_test else
                        '\n核对路线后，按终端提示输入 S 加前移毫米数，直接回车取消。'
@@ -281,9 +290,13 @@ class ArmToolsUi:
         self.arm_note.setText(label+' 独立终端运行中；关闭面板不会停止机械臂')
 
     def _view_revoked(self, reason):
-        self.log('arm_view_proof_revoked',invocation=self.arm_invocation,reason=reason)
-        if self.view_proof and not self.view_proof.failure:
-            self.view_proof.failure=reason
+        last=None
+        if self.view_proof:
+            self.view_proof.failure=self.view_proof.failure or reason
+            reason=self.view_proof.failure
+            last=self.view_proof.last
+        self.log('arm_view_proof_revoked',invocation=self.arm_invocation,reason=reason,
+                 witness=last and last['arbiter'].get('parking_witness'))
         self.arm_note.setToolTip(reason)
         if reason.startswith('底盘反馈过期或时间异常（'):
             reason='底盘反馈超时或时间异常，悬停看详情'
@@ -349,16 +362,17 @@ class ArmToolsUi:
                 box=self.insert_dialog
                 self.insert_dialog=self.insert_request=None
                 if box:box.reject()
-                for suffix in ('.scan-once','.test-step','.insert-ask','.insert-reply'):
+                for suffix in ('.scan-once','.test-step','.test-preflight','.insert-ask','.insert-reply'):
                     try:self.arm_status_path.with_suffix(suffix).unlink(missing_ok=True)
                     except OSError:pass
             self.arm_scan_test=False
             try:
                 if self.view_proof:
+                    if self.bridge:self.bridge.parking.proof=None
                     self.view_proof.close()
                     if self.view_proof.recovered:
                         self.log('arm_view_feedback_renewed',invocation=self.arm_invocation,
-                                 count=self.view_proof.recovered)
+                                 count=self.view_proof.recovered,last=self.view_proof.last_recovery)
                     # A failed terminal can finish before the next proof timer tick.
                     if self.view_proof.failure and not self.arm_view_error:
                         self._view_revoked(self.view_proof.failure)
@@ -388,8 +402,10 @@ class ArmToolsUi:
                 raise RuntimeError('未核实本轮停车反馈')
             self.arm_waiting_hold=False
             if self.arm_scan_test:
+                self.bridge.parking.proof=self.view_proof
                 write_json(self.arm_status_path.with_suffix('.scan-once'),
-                           dict(identity=self.view_identity,approved_at=self.scan_confirmed_at,kind='single_observation_130_150'))
+                           dict(identity=self.view_identity,approved_at=self.scan_confirmed_at,
+                                kind='single_observation_130_150',contact_hint=True))
                 arm_approval.issue_test(self.arm_status_path,self.view_identity,self.scan_confirmed_at)
             self._launch_arm_tool()
             self.view_timer.start(60)
@@ -537,8 +553,10 @@ class ArmToolsUi:
         eligible=not self.offline and not self.cleanup and not self.arm_tool_busy() and reason is None
         wait=self._route_wait()
         scan_test=self._test_has_base(state)
+        title='运行测试  TEST' if self.offline else ('联动 TEST' if scan_test else '独立 TEST')
+        if self.arm_test_button.text()!=title:self.arm_test_button.setText(title)
         if not self.arm_tool_busy() and not self.docking_active:
-            mode='test 确认后可自动观察一段。' if scan_test else '未连接底盘，普通 test 不扫描。'
+            mode='最多自动观察一次，插入前单独确认。' if scan_test else '底盘未连接，独立测试不自动靠近。'
             self.arm_note.setText('离线预览' if self.offline else reason or wait or mode)
         for button in self.arm_setup_buttons:
             tip = ('先取消使能并停稳。只断开机械臂驱动和空闲轨迹适配器，保留底盘连接。'

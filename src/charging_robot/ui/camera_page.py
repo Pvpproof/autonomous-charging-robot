@@ -55,7 +55,8 @@ class CameraPage(W.QWidget):
         self.timer.setInterval(25)
         self.timer.timeout.connect(self.refresh)
         self.message = '等待 ICP 或 V3 画面'
-        self.setMinimumSize(400, 340)
+        self.setMinimumSize(400, 255)
+        self.setToolTip('只读预览。坐标轴表示当前帧的实测位姿，每轴长 35 mm。锁定状态以流程提示为准。')
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -111,66 +112,83 @@ class CameraPage(W.QWidget):
         p.setRenderHint(G.QPainter.Antialiasing)
         p.setRenderHint(G.QPainter.SmoothPixmapTransform)
         width, height = self.width(), self.height()
-        p.fillRect(self.rect(), G.QColor('#0a141f'))
-        def label(x, y, text, size=15, color='#dbe6f2', bold=False):
+        frame = self.frame
+        if frame and not 0 <= time.time()-frame[0] < MAX_AGE:
+            frame = None
+        ready = bool(frame and frame[3])
+
+        # Keep the status and legend outside the full 4:3 image at every size.
+        bar = max(30, min(40, height//13))
+        scale = min(width/640, (height-bar)/480)
+        left, top = (width-640*scale)/2, (height+bar-480*scale)/2
+        rect = C.QRectF(left, top, 640*scale, 480*scale)
+        p.fillRect(self.rect(), G.QColor('#171a1d'))
+        p.fillRect(0, 0, width, bar, G.QColor('#2b3035'))
+
+        def label(bounds, text, size, color, bold=False, align=C.Qt.AlignLeft):
             font = self.font()
             font.setPixelSize(size)
             font.setBold(bold)
             p.setFont(font)
             p.setPen(G.QColor(color))
-            p.drawText(x, y, text)
-        wide = width > 930
-        sidebar, band = (226, 0) if wide else (0, 48)
-        pad = 10
-        scale = min((width-sidebar-2*pad)/640, (height-2*pad-2*band)/480)
-        left, top = (width-sidebar-640*scale)/2, (height-480*scale)/2
-        rect = C.QRectF(left, top, 640*scale, 480*scale)
-        frame = self.frame
-        if frame and not 0 <= time.time()-frame[0] < MAX_AGE:
-            frame = None
-        ready = bool(frame and frame[3])
-        title = STAGES[frame[1]] if frame else '等待视觉阶段'
-        status = '本帧已定位' if ready else ('正在识别' if frame else '待机')
-        state_color = '#56e2bf' if ready else '#ccd9e3'
-        if wide:
-            x = width-sidebar+17
-            p.fillRect(width-sidebar, 0, sidebar, height, G.QColor('#142536'))
-            label(x, 40, '充电口相机', 21, '#f0faf8', True)
-            label(x, 75, title, 16, '#87adc5')
-            p.setPen(C.Qt.NoPen)
-            p.setBrush(G.QColor('#193d3d' if ready else '#23394b'))
-            p.drawRoundedRect(C.QRectF(x, 94, 192, 36), 6, 6)
-            label(x+13, 118, '●  '+status, 15, state_color, True)
-            label(x, 177, '充电口坐标轴', 15, '#dbe6f2', True)
-            label(x, 234, '各轴实际长度 35 mm', 13, '#9cb3c6')
-            label(x, height-53, '只读画面  ·  按终端提示确认', 13, '#c6d5e3')
-            label(x, height-27, '不显示机械臂规划轨迹', 13, '#9cb3c6')
-        else:
-            x = 14
-            label(x, 31, title, 16, '#dbe6f2', True)
-            label(width-130, 31, '●  '+status, 15, state_color, True)
-            label(width-200, height-18, '只读画面  ·  不显示规划轨迹', 13, '#9cb3c6')
-        for i, (axis, color) in enumerate(zip('XYZ', COLORS)):
-            label(x+i*60, 207 if wide else height-18, '━ '+axis, 16, color, True)
+            p.drawText(bounds, align | C.Qt.AlignVCenter, text)
+
+        compact = width < 520
+        pad, size = (10, 13) if compact else (14, 14)
+        title = STAGES[frame[1]] if frame else '充电口相机'
+        label(C.QRectF(pad, 0, 180, bar), title, size+1, '#f2f4f5', True)
         if not frame:
-            p.setPen(G.QPen(G.QColor('#2e465b'), 1))
-            p.setBrush(G.QColor('#101f2e'))
-            p.drawRoundedRect(rect, 8, 8)
-            p.setPen(G.QColor('#b5cada'))
-            font = self.font()
-            font.setPixelSize(18)
-            p.setFont(font)
-            p.drawText(rect.adjusted(0, -38, 0, 0), C.Qt.AlignCenter, self.message)
-            font.setPixelSize(14)
-            p.setFont(font)
-            p.setPen(G.QColor('#89a4b9'))
-            p.drawText(rect.adjusted(0, 36, 0, 0), C.Qt.AlignCenter, '仅在识别期间显示，不单独打开相机')
+            label(C.QRectF(width-pad-110, 0, 110, bar), '只读预览', size, '#bec6cd', align=C.Qt.AlignRight)
+            center = rect.center()
+            self.draw_standby(p, rect)
+            message = '暂无新画面' if self.frame else self.message
+            label(C.QRectF(0, center.y()+6, width, 30), message, size+3, '#e3e7eb', True, C.Qt.AlignHCenter)
+            label(C.QRectF(0, center.y()+37, width, 24), '仅接收识别画面，不单独启动相机',
+                  size, '#aab3bc', align=C.Qt.AlignHCenter)
             return
+
+        status = '本帧有位姿' if ready else '本帧无位姿'
+        state_x = width-pad-5*size-16
+        p.setPen(C.Qt.NoPen)
+        p.setBrush(G.QColor('#76c9a1' if ready else '#a2abb2'))
+        p.drawEllipse(C.QPointF(state_x, bar/2), 3.5, 3.5)
+        label(C.QRectF(state_x+10, 0, width-state_x-10, bar), status, size, '#edf1f4')
+        p.fillRect(state_x-16, bar//2-7, 1, 14, G.QColor('#565d64'))
+        end = state_x-26
+        if not compact:
+            end -= 77
+            label(C.QRectF(end, 0, 77, bar), '轴长 35 mm', 13, '#c1c8ce')
+        step = 32 if compact else 38
+        for i, (axis, color) in enumerate(zip('XYZ', COLORS)):
+            x = end+(i-3)*step
+            p.fillRect(x, bar//2-1, 11, 2, G.QColor(color))
+            label(C.QRectF(x+15, 0, 15, bar), axis, size, '#e2e7ea', True)
         p.drawImage(rect, frame[2])
         if ready:
             p.setClipRect(rect)
             origin, *ends = [C.QPointF(left+u*scale, top+v*scale) for u, v in frame[3]]
             self.draw_axes(p, origin, ends, rect)
+
+    def draw_standby(self, p, rect):
+        # A seven-contact socket symbol, only shown when there is no image.
+        p.save()
+        p.setBrush(C.Qt.NoBrush)
+        p.setPen(G.QPen(G.QColor('#535d66'), 1))
+        for dx in (-1, 1):
+            for dy in (-1, 1):
+                corner = rect.center()+C.QPointF(dx*(rect.width()/2-14), dy*(rect.height()/2-14))
+                p.drawLine(corner, corner-C.QPointF(dx*16, 0))
+                p.drawLine(corner, corner-C.QPointF(0, dy*16))
+        p.translate(rect.center()+C.QPointF(0, -36))
+        p.setPen(G.QPen(G.QColor('#8c99a5'), 2))
+        rim = G.QPainterPath()
+        rim.arcMoveTo(-26, -26, 52, 52, 120)
+        rim.arcTo(-26, -26, 52, 52, 120, 300)
+        rim.closeSubpath()
+        p.drawPath(rim)
+        for x, y in ((-6,-10), (6,-10), (-13,1), (0,1), (13,1), (-6,12), (6,12)):
+            p.drawEllipse(C.QPointF(x, y), 3.2, 3.2)
+        p.restore()
 
     def draw_axes(self, p, origin, ends, rect):
         dark = G.QColor('#081422')

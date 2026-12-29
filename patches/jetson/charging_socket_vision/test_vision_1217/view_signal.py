@@ -20,6 +20,7 @@ class ViewFeed:
             raise RuntimeError('观察任务或手眼相机身份不符')
         self.invocation = invocation
         self.scan = os.environ.get('CHARGE_VIEW_FIXED_SCAN') == '1'
+        self.panel_test = self.scan and os.environ.get('CHARGE_VIEW_SCAN_MODE') == '--for-test'
         self.path = Path(folder) / 'view_observation.json'
         self.mode_path = self.path.with_name('view_mode.json')
         self.phase = 0
@@ -50,10 +51,13 @@ class ViewFeed:
             row['near_px'] = pixel if fraction else None
             region = valid[96:384,128:512]
             center = region.mean()
-            tile = region.reshape(3,96,3,128).mean(axis=(1,3)).min()
+            tiles = region.reshape(3,96,3,128).mean(axis=(1,3))
+            tile = tiles.min()
             covered = center >= .75 and tile >= .40
             if not clear or not covered:
                 row['depth_fractions'] = [float(fraction),float(center),float(tile)]
+                i, j = divmod(int(tiles.argmin()), 3)
+                row['worst_tile_rc'] = [i+1, j+1]
                 if not clear and fraction:
                     row['min_return_mm'] = minimum*intrinsics['scale']*1000
             row.update(scan=True, coverage=bool(covered), phase=self.phase, pair_at=self.pair_at, processed=False,
@@ -92,18 +96,62 @@ class ViewFeed:
         self._publish()
         return True
 
-    def write(self, color, depth, intrinsics, diag, exposure, color_frame, depth_frame, locked):
+    def write(self, color, depth, intrinsics, diag, exposure, color_frame, depth_frame, locked, measurement=None):
         if self.scan:
             # Commit the result to its original depth sample, never refresh its acquisition time.
             row = self.recent[-1]
             if self.phase % 2 or row['at'] != exposure or self.pair_at != exposure or row['processed']:
                 raise RuntimeError('ICP 结果与当前停点帧不一致')
             if self.phase == 0:
-                from .scan_hint import mouth_hint
+                from .scan_hint import contact_hint, mouth_hint
                 row['mouth'] = mouth_hint(color, diag, row)
+                if (self.panel_test and row['mouth'] is None and row['clear'] and row['coverage']
+                        and row['dark_regions'] <= 1 and diag.get('segmentation_reason') not in
+                        ('ambiguous_visual_regions','ambiguous_depth_regions')):
+                    hint = contact_hint(color, depth, intrinsics)
+                    if hint is not None:
+                        row['contacts'] = hint
             row.update(processed=True, pending=diag.get('status')=='candidate: pending_confirmation',
                        reason=diag.get('segmentation_reason'),
                        full=np.asarray(diag['display_T']).tolist() if locked else None)
+            if self.phase == 2 and diag.get('segmentation_method') == 'frame_edges_merged' and self.panel_test:
+                box = diag.get('bbox_xywh')
+                if box and box[2] > 0 and box[3] > 0:
+                    row['rim_box'] = box
+            if self.phase == 2 and not locked and self.panel_test:
+                # This flag permits a short gap between real observations. It
+                # never supplies a pose or overrides the full-frame depth veto.
+                projected = diag.get('profile_trace', {}).get('projected_reason')
+                status = diag.get('status')
+                # Curvature rejections never supply a pose. A pending fit can
+                # contradict a group, but it cannot vote for one or be planned.
+                if ('rim_box' in row and row['pending'] and row['reason'] == 'selected'
+                        and diag.get('diagnostics_deferred_for_confirmation')
+                        and diag.get('filtered_cloud_pose_source') == 'UNCONFIRMED_candidate'
+                        and diag['quality'].get('valid') and diag.get('registration_T') is not None):
+                    row['pending_check'] = np.asarray(diag['registration_T']).tolist()
+                if 'rim_box' in row and (row['reason'], status, projected) in (
+                        ('inverted_mouth_curvature', 'invalid: no_contour_or_insufficient_raw_depth', None),
+                        ('selected', 'invalid: icp_reprojection_inverted_mouth_curvature', 'd_profile_and_recess')):
+                    row['rim_gap'] = True
+                row['depth_gap'] = (
+                    status == 'invalid: no_contour_or_insufficient_raw_depth' and
+                    (row['reason'], projected) in (
+                        ('missing_plate_plane', 'missing_depth_region'),
+                        ('missing_plate_plane', 'missing_plate_plane'),
+                        ('insufficient_mouth_depth', 'insufficient_mouth_depth'))
+                    or row['reason'] == 'selected' and
+                    status == 'invalid: icp_reprojection_insufficient_mouth_depth')
+            # The ring already contains the trusted matrix. Keep only this frame's
+            # acquisition stamp and scores for the pre-alignment handoff.
+            row['acquisition_time'] = diag.get('acquisition_time')
+            if locked and measurement is not None:
+                if (measurement['measurement_time'] != row['acquisition_time'] or
+                        not measurement['pose_valid'] or not measurement['pose_fresh'] or
+                        measurement['quality_level'] != 'full_geometry' or measurement['planning_ready']):
+                    row.update(full=None, reason='stale_or_inconsistent_measurement')
+                else:
+                    row.update(fitness=measurement['fitness'], rmse_m=measurement['rmse_m'])
             self._publish()
             return
         ids = (color_frame.get_frame_number(), depth_frame.get_frame_number())

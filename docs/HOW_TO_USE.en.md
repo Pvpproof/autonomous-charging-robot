@@ -1,6 +1,6 @@
 # How to use
 
-**December 20 panel** — Use the [December Jetson workflow](../patches/jetson/README.md#english) with the matching tools. The original recovery utility alone restores November and cannot provide the linked panel workflow.
+**December 29 panel** — Use the [December Jetson workflow](../patches/jetson/README.md#english) with the matching tools. The original recovery utility alone restores November and cannot provide the linked panel workflow.
 
 [中文](HOW_TO_USE.md) · [Home](../README.en.md) · [Agent entry](../AGENTS.md) · [Development](DEVELOPMENT.md)
 
@@ -31,7 +31,14 @@ Install system Python with PyQt5, NumPy, Pillow and PyYAML. From a desktop termi
 bash start.sh --offline
 ```
 
-This does not connect to ROS or hardware. Inspect the three sections, import your map YAML and edit/save charging targets. Live localization, feedback and motion require the integrated hardware mode. Use the middle mouse button to pan, the wheel to zoom and the right button to cancel the current drawing operation.
+Offline mode opens the panel without connecting to ROS or devices. Load a map YAML, edit a charging point and save it. Pan with the middle button, zoom with the wheel and cancel a drawing operation with the right button.
+
+| Panel area | What to check |
+| --- | --- |
+| Header | Lidar, odometry, localization and two voltage readings. The 48 V input is marked unverified. The red button stops only the base. |
+| Left | Base and lidar connection, maps, stations and keyboard controls. Expand the editor for coordinates and heading. |
+| Center | Switch between saved map, live mapping and camera. A blank camera page is expected without an active vision process. |
+| Right | Localization, outbound and return controls, arm connection, test and Home. A restored start marker still needs to be applied before it affects localization. |
 
 ## 3. Prepare the original robot environment
 
@@ -63,15 +70,24 @@ See [raw odometry and driver integration](RAW_ODOM_RETURN.md) for relay build in
 
 For the linked workflow, set `CHARGING_CAMERA_SERIAL` in the launching environment to the identity of the calibrated camera. See [Nav2 and local configuration](DEPLOYMENT.en.md).
 
-### Map, outbound and return
+### Map and outbound
 
-1. **Maps/targets:** load or import a map and select a charging point. To create one, click “点击地图新增充电停靠点”, specify the stopping pose and heading, then “保存点位”. Remapping is optional and needs real sensor feedback.
-2. **Localize** — After connecting the base and lidar, start localization. Use “雷达辅助定位” to preview a pose from a rough position and heading. Check scan alignment before applying. Manual marking remains available.
-3. **Outbound:** click “去程：充电点”, or set a map goal and click “去程：地图目标”. Recording starts automatically. Wait for arrival, standstill and a completed record. “停止去程” cancels outbound and does not create a complete return route.
-4. **Return:** retain the same raw-odometry session and remain at the recorded endpoint. Click “开始返程” once and confirm; holding a button is unnecessary. “停止返程” or “停止底盘” cancels the base task. Re-record after restarting/resetting the base odometry.
-5. **Arm tools** — Wait for standstill and a completed route. With the base connected, panel test can move once to improve the view, align the camera and preposition the gun after one initial confirmation. Approve insertion separately. Home is a separate decision and can include withdrawal. Verify stowage before releasing the base. Arm success is optional for return.
+1. Load or import a map. Choose a station or click **地图点选新增**, drag out the stopping pose and heading, then select **保存点位**.
+2. With the base and lidar connected and localization running, use **雷达辅助定位** to mark an approximate pose. Check scan alignment before applying it. Manual pose entry is also available.
+3. Choose **去程：充电点** or set a map goal and choose **去程：地图目标**. Recording starts automatically. Wait for standstill and a completed route. **停止去程** cancels the trip without creating a complete return route.
 
-Manual control uses “开启键盘控制”: W/S forward/reverse, A/D steering, release keys to stop; finish with “停车并退出键盘”. Base stop does not stop the arm. Recorded routes do not detect new obstacles; physical operation still requires observation and an independent emergency stop.
+### Optional arm workflow
+
+- **联动 TEST** appears with a connected base. Initial approval covers at most one observation move, camera alignment and connector prepositioning. A stable lock at Home skips the observation move. If a move is needed, the arm checks a single route and resumes ICP at rest for up to 20 seconds. Failure to lock ends the attempt.
+- Use **相机** to follow ICP and V3. The axes show the current frame. Check the separate indicators for stable ICP lock and the arm stop latch. Insertion requires its own decision. The dialog defaults to cancel.
+- **独立 TEST** runs without a base connection and retains staged terminal prompts. It does not automatically move to get a better view.
+- **退枪 / 回位 HOME** is a separate action and may withdraw the connector first. Verify that the arm is stowed before selecting **已收拢，释放底盘**. A closed terminal does not establish standstill.
+
+### Return and manual control
+
+A completed outbound route can be used without an arm test. Remain at the recorded endpoint in the same raw odometry session. Select **开始返程** once and confirm. **停止返程** or **停止底盘** cancels the base task. Re-record after an odometry restart or reset.
+
+Select **键盘控制** for manual operation. Use W/S for forward and reverse and A/D to steer. Release the keys to stop, then choose **停车并退出**. Recorded routes cannot detect new obstacles. Hardware use requires on-site supervision and an independent emergency stop.
 
 ## 5. November originals · Run arm test / home independently
 

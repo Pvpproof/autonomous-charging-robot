@@ -45,22 +45,35 @@ class PanelStep:
         self.confirmed_at = None
         self.attempted = False
         self.verify()
-        self.ticket.unlink()  # Consumed even on cancellation or unknown dispatch outcome.
+        if self.stage == 'insertion':
+            self.ticket.unlink()
+        else:
+            # Reserve once, even on cancellation. Only an unsubmitted preflight
+            # may wait for fresh parking evidence. Never restore a spent ticket.
+            self.preflight = self.state.with_suffix('.test-preflight')
+            self.ticket.rename(self.preflight)
 
-    def verify(self):
-        if require_test_lock(self.root) != self.scan:
+    def check_expiry(self):
+        if self.confirmed_at is None:
+            grant_age=time.monotonic()-self.grant['approved_at']
+            plan_age=time.time()-self.plan['planned_at']
+            if not 0 <= grant_age <= 120 or not 0 <= plan_age <= 15:
+                raise RuntimeError('本轮面板确认或轨迹已过期，请核实后重新规划')
+            return min(120-grant_age,15-plan_age)
+        age=time.monotonic()-self.confirmed_at
+        if not 0 <= age <= 10:
+            raise RuntimeError('面板插入确认已过期，未插入')
+        return 10-age
+
+    def verify(self, *, planning=True):
+        if require_test_lock(self.root, planning=planning) != self.scan:
             raise RuntimeError('锁定停点或停车凭证已变化')
         d, cycle = self.plan, self.scan['cycle_id']
         def read(name):
             return json.loads((self.root/name).read_text())
         if not cycle or read('workflow_cycle.json')['status'] != ('completed' if self.stage=='insertion' else 'started'):
             raise RuntimeError('充电周期所处阶段不正确')
-        if self.confirmed_at is None:
-            if (not 0 <= time.monotonic()-self.grant['approved_at'] <= 120 or
-                    not 0 <= time.time()-d['planned_at'] <= 15):
-                raise RuntimeError('本轮面板确认或轨迹已过期，请核实后重新规划')
-        elif not 0 <= time.monotonic()-self.confirmed_at <= 10:
-            raise RuntimeError('面板插入确认已过期，未插入')
+        self.check_expiry()
         selection = read('latest_camera_pose_selection.json')
         if (selection['cycle_id'] != cycle or selection['stage'] != 'camera' or
                 selection['status'] != 'accepted'):
@@ -124,6 +137,7 @@ class PanelStep:
 
     def ready(self, node):
         import rclpy
+        from view_base import ExpiredFeedback
         from insertion_safety import FeedbackGuard
         from std_srvs.srv import Trigger
         from dobot_msgs_v4.srv import Stop
@@ -133,17 +147,74 @@ class PanelStep:
         self.latch=node.create_client(Trigger,'/charge_robot/trajectory_adapter_stop')
         self.stop=node.create_client(Stop,'/dobot_bringup_ros2/srv/Stop')
         deadline=time.monotonic()+2.
-        while (not g.adapter or g.source.count<2 or not self.latch.service_is_ready() or not self.stop.service_is_ready()):
-            if time.monotonic()>=deadline:raise RuntimeError('未收到连续机械臂反馈或停止服务未就绪')
+        self.epoch=None
+        verified=first_tick=first_rx=None
+        retry_at=0.
+        while time.monotonic()<deadline:
             rclpy.spin_once(node,timeout_sec=.02)
-        g.idle()
-        self.session=g.source.session
-        self.epoch=g.adapter['stop_epoch']
-        actual={f'joint{i+1}':math.radians(q) for i,q in enumerate(g.feed['q_actual'])}
-        validate_start_positions(self.plan,[actual[n] for n in self.plan['joint_names']],
-                                 math.radians(.1 if self.stage=='insertion' else .5))
-        self.verify()
-        self.monitor()
+            if g.error or g.adapter_error:
+                raise RuntimeError(g.error or g.adapter_error)
+            # Only missing updates may wait. Never poll past an observed fault.
+            a=g.adapter
+            if a:
+                if self.epoch is None:self.epoch=a['stop_epoch']
+                if (a['stop_epoch']!=self.epoch or a['stop_latched'] or a.get('feed_error')
+                        or a['busy'] or a['streaming'] or a['inflight'] or not a['quiescent']):
+                    raise RuntimeError('轨迹适配器忙碌、停止状态变化或反馈异常，未发送')
+            if not g.feed:
+                continue
+            if (g.feed.get('EnableStatus')!=1 or g.feed['robot_mode']!=5 or
+                    g.feed['ErrorStatus'] or g.feed['CollisionStates'] or
+                    max(abs(float(v)) for v in g.feed['qd_actual'])>.1):
+                raise RuntimeError('机械臂未静止使能或碰撞报警，未发送')
+            actual={f'joint{i+1}':math.radians(q) for i,q in enumerate(g.feed['q_actual'])}
+            validate_start_positions(self.plan,[actual[n] for n in self.plan['joint_names']],
+                                     math.radians(.1 if self.stage=='insertion' else .5))
+            if not a:
+                continue
+            session,tick=a['source_token']
+            if verified is None and session is None and tick is None:
+                continue  # The adapter has started, but has no controller feed yet.
+            if session!=g.source.session:
+                raise RuntimeError('机械臂和适配器的反馈会话不一致，未发送')
+            try:
+                if verified is None:
+                    if (time.monotonic()<retry_at or not self.latch.service_is_ready()
+                            or not self.stop.service_is_ready()):
+                        continue
+                    self.session=session
+                    self.verify(planning=False)  # Never block the arm's ROS callbacks.
+                    verified=time.monotonic()
+                    continue
+                # Two frames acquired after parking was checked, with the
+                # adapter caught up to at least the first of them.
+                rx=g.source.rx_ns/1e9
+                if rx<verified:
+                    continue
+                now=time.monotonic()
+                if first_tick is None or now-first_rx>.4:
+                    first_tick,first_rx=g.source.tick,rx
+                if g.source.tick<=first_tick or tick<first_tick or now-g.adapter_stamp>.5:
+                    continue
+                g.idle()
+                self.check_expiry()
+                self.monitor()
+                break
+            except ExpiredFeedback as exc:
+                # Keep draining callbacks while the panel gathers evidence.
+                # A withdrawn grant, fault, or spent ticket is never retried.
+                if self.stage=='insertion' or time.monotonic()>=exc.deadline or not self.preflight.is_file():
+                    raise
+                verified=first_tick=None
+                retry_at=time.monotonic()+.02
+        else:
+            raise RuntimeError('未收到连续机械臂反馈、同源适配器心跳或停止服务未就绪')
+        if time.monotonic()>=deadline:
+            raise RuntimeError('机械臂反馈复核超时，未发送')
+        if self.stage != 'insertion':
+            if json.loads(self.preflight.read_text()) != self.grant:
+                raise RuntimeError('准备期间面板确认已变化，未发送')
+            self.preflight.unlink()
 
     def monitor(self):
         from view_base import require_base
@@ -158,7 +229,10 @@ class PanelStep:
     def send(self, client, goal):
         from insertion_safety import wait_future, stop_and_confirm
         from json_file import write_json
+        if self.attempted:
+            raise RuntimeError('本阶段已经提交过请求，禁止重发')
         self.monitor()
+        self.check_expiry()
         pending=handle=None
         try:
             self.attempted=True

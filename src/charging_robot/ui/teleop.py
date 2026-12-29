@@ -35,21 +35,22 @@ class KeyboardPad(QtWidgets.QLabel):
         self.armed = False
         self.pressed = set()
         self.setFocusPolicy(QtCore.Qt.StrongFocus)
+        self.setWordWrap(True)
         self.setMinimumHeight(52)
         self.setAlignment(QtCore.Qt.AlignCenter)
-        self.setStyleSheet('padding:8px;border:1px solid #36516c;border-radius:6px;')
+        self.setStyleSheet('padding:4px;border:1px solid #d5dee7;color:#445873;background:#f3f6f9;border-radius:4px;font-size:13px;')
 
     def arm(self):
         self.pressed.clear(); self.armed = True
         self.setText('W / ↑ 前进   S / ↓ 后退   配合 A/D 或 ←/→ 转向\n松键停车 · 空格 / Esc 退出 · 手动不自动避障')
-        self.setStyleSheet('padding:8px;border:2px solid #14b8a6;border-radius:6px;background:#12413d;')
+        self.setStyleSheet('padding:5px;border:2px solid #d18e39;color:#76390d;border-radius:4px;background:#fff4d5;font-size:13px;')
         self.setFocus(QtCore.Qt.OtherFocusReason)
 
     def disarm(self, reason):
         was_armed = self.armed
         self.armed = False; self.pressed.clear()
         self.setText('键盘控制未开启 · '+reason)
-        self.setStyleSheet('padding:8px;border:1px solid #36516c;border-radius:6px;')
+        self.setStyleSheet('padding:4px;border:1px solid #d5dee7;color:#445873;background:#f3f6f9;border-radius:4px;font-size:13px;')
         if was_armed:self.released.emit(reason)
 
     def keyPressEvent(self, event):

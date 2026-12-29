@@ -14,6 +14,7 @@ class ParkingContinuity:
     def __init__(self):
         self.until = {}
         self.since = 0.
+        self.proof = None
 
     def note(self, lane, received, source_age, valid):
         # Validity of the *prior source* must extend to reception of the next.
@@ -38,35 +39,79 @@ class ParkingContinuity:
             return self.since
 
 
+def _witness(snapshot):
+    """Independent controller observation, never an authorization on its own."""
+    a, raw = snapshot['arbiter'], snapshot['raw_odom']
+    w = a.get('parking_witness')
+    if (isinstance(w, dict) and finite(w.get('since')) and 0 < w['since'] <= a['output_monotonic_s']
+            and finite(w.get('source_stamp')) and type(w.get('relay_sequence')) is int
+            and type(raw.get('relay_sequence')) is int and type(raw.get('relay_still_from')) is int
+            and raw.get('pose') and not any(raw['velocity'])):
+        return w
+
+
 class ExpiredFeedback(RuntimeError):
     """Aging evidence cannot authorize motion, even while a planner waits."""
-    def __init__(self, message, oldest):
+    def __init__(self, message, oldest, identity, witnessed=False):
         super().__init__(message)
-        self.deadline = oldest + .5
+        # Time to collect NEW samples while no command has been submitted.
+        # The 250 ms maximum age for using a sample never changes.
+        self.deadline = oldest + (1. if witnessed else .5)
+        self.identity = identity
 
 
-def _waiting_for_camera(path, identity, deadline):
-    # The camera ticket already exists while scanning. Require the completed
-    # observation as well. The executor consumes the ticket before any motion.
+def _pending_motion(path, identity, deadline):
+    """Identify an unsubmitted step. This never grants a motion or renews a timestamp."""
     from charging_robot.arm.arm_approval import RUNS
     try:
         token = identity['invocation']
         state = json.loads(path.with_suffix('.json').read_text())
         if (state['invocation'] != token or state['action'] != 'test' or state['phase'] != 'running'
                 or state.get('scan_test') is not True or state.get('observe') is not True):
-            return False
-        trial = json.loads((RUNS/('view-trial-'+token+'.json')).read_text())
+            return None
+        reserved = False
+        try:
+            ticket = json.loads(path.with_suffix('.test-step').read_text())
+        except FileNotFoundError:
+            # The executor has reserved this ticket and cannot use it a second time.
+            ticket = json.loads(path.with_suffix('.test-preflight').read_text())
+            reserved = True
+        stage, approved = ticket['stage'], ticket['approved_at']
+        if (ticket['kind'] != 'panel_test' or ticket['identity'] != identity or
+                stage not in ('camera', 'gun') or not finite(approved)):
+            return None
+        report = RUNS/('view-trial-'+token+'.json')
+        trial = json.loads(report.read_text()) if report.exists() else None
+        if stage == 'camera' and (trial is None or trial['lock_phase'] == 0):
+            # While moving the scanner has spent .scan-once, even if an earlier
+            # Home report still exists. Only a new, settled phase 2 can follow.
+            scan = json.loads(path.with_suffix('.scan-once').read_text())
+            if (scan['kind'] != 'single_observation_130_150' or scan['identity'] != identity
+                    or scan['approved_at'] != approved):
+                return None
+            if trial is None:
+                now = time.monotonic()
+                return ('scan', approved) if not reserved and 0 <= now-approved <= 45 and now < deadline else None
         cycle = json.loads((RUNS/'workflow_cycle.json').read_text())
-        ticket = json.loads(path.with_suffix('.test-step').read_text())
+        if (trial['invocation'] != token or trial['outcome'] != 'locked' or trial.get('error')
+                or trial['ready_for_test'] is not True or trial['lock_phase'] not in (0,2)
+                or trial['base_identity'] != identity or cycle['status'] != 'started'
+                or not cycle['cycle_id'] or trial['cycle_id'] != cycle['cycle_id']):
+            return None
+        if stage == 'gun':
+            selection = json.loads((RUNS/'latest_camera_pose_selection.json').read_text())
+            feedback = json.loads((RUNS/'latest_camera_execution_feedback.json').read_text())
+            if (ticket['cycle_id'] != cycle['cycle_id'] or selection['cycle_id'] != cycle['cycle_id']
+                    or selection['stage'] != 'camera' or selection['status'] != 'accepted'
+                    or not ticket['previous'] or ticket['previous'] != selection['camera_plan_id']
+                    or feedback['plan_id'] != ticket['previous'] or feedback['stage'] != 'camera'
+                    or feedback['status'] != 'verified' or feedback['passed'] is not True):
+                return None
         now = time.monotonic()
-        return (trial['invocation'] == token and trial['outcome'] == 'locked' and not trial.get('error')
-                and trial['ready_for_test'] is True and trial['lock_phase'] in (0,2)
-                and trial['base_identity'] == identity == ticket['identity']
-                and cycle['status'] == 'started' and trial['cycle_id'] == cycle['cycle_id']
-                and ticket['kind'] == 'panel_test' and ticket['stage'] == 'camera'
-                and 0 <= now-ticket['approved_at'] <= 120 and now < deadline)
+        if 0 <= now-approved <= 120 and now < deadline:
+            return stage, approved, cycle['cycle_id'], ticket.get('previous')
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
-        return False
+        return None
 
 
 def proof_path(state):
@@ -151,7 +196,8 @@ def _check(s, invocation, *, held, live_arbiter):
         if (all(finite(age) and 0 <= age <= .25 for age in ages)
                 and held and not base_tool_reason(s, held=True) and locked_base_ready(s, taken)):
             oldest = max(ages)
-            raise ExpiredFeedback(f'{message}，最久为{labels[ages.index(oldest)]} {(elapsed+oldest)*1000:.1f} 毫秒', taken-oldest)
+            raise ExpiredFeedback(f'{message}，最久为{labels[ages.index(oldest)]} {(elapsed+oldest)*1000:.1f} 毫秒',
+                                  taken-oldest, identity, _witness(s))
         raise RuntimeError(message)
     reason = base_tool_reason(s, held=held)
     if reason:
@@ -179,6 +225,8 @@ def evidence(s, invocation, *, held=True):
             snapshot['odom_age'] = max(s['raw_odom_timing']['checked_at'] - s['odom_received_at'],
                                        s['ros_now'] - s['odom_source_stamp'])
         snapshot['arbiter'] = {k:s['arbiter'][k] for k in fields}
+        if 'parking_witness' in s['arbiter']:
+            snapshot['arbiter']['parking_witness'] = s['arbiter']['parking_witness']
         return dict(identity=_check(snapshot, invocation, held=held, live_arbiter=s['arbiter']), snapshot=snapshot)
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError) as exc:
         raise RuntimeError('底盘停稳凭证缺失或无效') from exc
@@ -194,20 +242,102 @@ class ParkingProof:
         self.lock = Lock()
         self.last = self.failure = None
         self.recovered = 0
+        self.last_recovery = None
+        self.waiting = self.wait_deadline = self.catchup_target = None
 
     def start(self):
         self._refresh()
         Thread(target=self._run, name='view-parking', daemon=True).start()
 
+    def _pending(self, expired):
+        if self.failure or self.closed.is_set() or expired.identity != self.identity:
+            return False
+        deadline = expired.deadline
+        if self.wait_deadline is not None:
+            deadline = min(deadline, self.wait_deadline)
+        pending = _pending_motion(self.path, self.identity, deadline)
+        if not pending or (self.waiting and pending != self.waiting):
+            return False
+        self.waiting = pending
+        self.wait_deadline = deadline
+        return True
+
+    def can_drain(self):
+        """Called only for delayed samples. Never wait or publish in a ROS callback."""
+        last = self.last
+        if self.failure or self.closed.is_set() or not last or not _witness(last):
+            return False
+        try:
+            evidence(last, self.identity['invocation'])
+        except ExpiredFeedback as expired:
+            return self._pending(expired)
+        return False
+
+    def _catching_up(self, s):
+        # Stale callbacks may be draining in any order. No stale data is written
+        # to disk. Actual errors and a broken independent stop interval are final.
+        old = self.last and _witness(self.last)
+        if old and s['raw_odom'] is not None:
+            self._same_stop(s)
+        elif s['raw_odom_error'] != '原始里程反馈过期':
+            return False
+        current = s['arbiter'].get('parking_witness')
+        if not old or not isinstance(current, dict) or current.get('since') != old['since']:
+            return False
+        a = s['arbiter']
+        return (s['raw_odom_error'] in (None,'原始里程反馈过期') and s['odom_frame_valid']
+                and min(s['arbiter_age'],s['odom_age'],s['ros_now']-s['raw_odom_timing']['source_stamp']) >= 0
+                and not any(s['velocity']) and s['docking_hold'] and not s['software_stop']
+                and not s['busy'] and not s['navigation_busy'] and not s['return_active']
+                and not s['manual'] and not s['motion_recovery_required']
+                and not s['manual_stop_pending'] and not s['stop_reset_pending']
+                and s['stationary_since'] == self.identity['stationary_since']
+                and s['raw_stationary_since'] == self.identity['raw_since']
+                and a['owner'] == s['control_owner'] == self.identity['owner']
+                and a['instance_id'] == self.identity['instance'] and a['raw_epoch'] == self.identity['arbiter_epoch']
+                and a['raw_source_key'] == self.identity['source'] and not a['driver_reset_pending']
+                and a['graph_ready'] and a['commissioned'] and a['driver_watchdog_ready'] and a['driver_gate_verified']
+                and a['mode'] == 'stop' and not a['fault'] and a['raw_odom_ready']
+                and a['output_v_m_s'] == a['output_w_rad_s'] == 0. and self.can_drain())
+
+    def _same_stop(self, s):
+        old, new = _witness(self.last), _witness(s)
+        previous, raw = self.last['raw_odom'], s['raw_odom']
+        if (not old or not new or new['since'] != old['since'] or previous['pose'] != raw['pose']
+                or previous['relay_still_from'] != raw['relay_still_from'] or any(s['velocity'])
+                or _identity(s, self.identity['invocation']) != self.identity):
+            raise RuntimeError('等待新反馈期间，独立停车记录中断或位置改变')
+        return old, new
+
+    def _caught_up(self, s):
+        old, new = self._same_stop(s)
+        previous, raw = self.last['raw_odom'], s['raw_odom']
+        # Pin the first fresh pair. Do not chase a moving latest sequence
+        # number when readers catch up in different callback orders.
+        if self.catchup_target is None:
+            self.catchup_target = (max(new['relay_sequence'], raw['relay_sequence']),
+                                   max(new['source_stamp'], raw['source_stamp']))
+        seq, stamp = self.catchup_target
+        return (min(new['relay_sequence'], raw['relay_sequence']) >= seq
+                and min(new['relay_sequence'], raw['relay_sequence']) > max(old['relay_sequence'], previous['relay_sequence'])
+                and min(new['source_stamp'], raw['source_stamp'], s['odom_source_stamp']) + 1e-6 >= stamp
+                and min(s['odom_received_at'], raw['received_at'], s['arbiter']['output_monotonic_s'])
+                    > self.last['raw_odom_timing']['checked_at'])
+
     def _refresh(self):
         sample = self.snapshot()  # Bridge owns the snapshot lock. No Qt calls.
+        expired = None
         try:
             packet = evidence(sample, self.identity['invocation'])
-        except ExpiredFeedback as exc:
-            # The bridge itself was delayed. Never publish this snapshot.
-            if (self.last is None or not _waiting_for_camera(self.path, self.identity, exc.deadline)
-                    or _identity(sample, self.identity['invocation']) != self.identity):
+        except RuntimeError as exc:
+            if self._catching_up(sample):
+                return
+            if not isinstance(exc, ExpiredFeedback):
                 raise
+            # The bridge itself was delayed. Never publish this snapshot.
+            if self.last is None or not self._pending(exc):
+                raise
+            expired = exc
             sample = self.snapshot()
             packet = evidence(sample, self.identity['invocation'])
         if packet['identity'] != self.identity:
@@ -219,16 +349,39 @@ class ParkingProof:
                 try:
                     self.check()
                 except ExpiredFeedback as exc:
+                    if expired is None or exc.deadline < expired.deadline:
+                        expired = exc
+                if expired is not None:
                     since = sample.get('parking_continuous_since')
-                    if (not finite(since) or not 0 < since <= self.last['raw_odom_timing']['checked_at']
-                            or not _waiting_for_camera(self.path, self.identity, exc.deadline)):
-                        raise
-                    # Only replace with independent fresh data. Neither the old
-                    # packet nor its timestamp is ever renewed.
-                    evidence(packet['snapshot'], self.identity['invocation'])
-                    self.recovered += 1
+                    if not self._pending(expired):
+                        raise expired
+                    if _witness(self.last):
+                        if not self._caught_up(sample):
+                            return
+                    elif not finite(since) or not 0 < since <= self.last['raw_odom_timing']['checked_at']:
+                        raise expired
+                    recovery = dict(stage=self.waiting[0],independent=bool(_witness(self.last)),
+                        gap_ms=round(1000*(sample['raw_odom_timing']['checked_at']-self.last['raw_odom_timing']['checked_at']),1),
+                        previous_sequence=self.last['raw_odom'].get('relay_sequence'),
+                        current_sequence=sample['raw_odom'].get('relay_sequence'))
+                    # Ticket checks can consume the last few ms of freshness.
+                    # Drop only this replacement, keeping the original deadline.
+                    if not self._pending(expired):
+                        raise expired
+                    try:
+                        checked = evidence(packet['snapshot'], self.identity['invocation'])
+                    except ExpiredFeedback as late:
+                        if late.identity != self.identity or not self._pending(expired):
+                            raise
+                        return
+                    if checked['identity'] != self.identity or time.monotonic() >= self.wait_deadline:
+                        raise expired
             write_json(self.path, packet)
+            if expired is not None:
+                self.last_recovery = recovery
+                self.recovered += 1
             self.last = packet['snapshot']
+            self.waiting = self.wait_deadline = self.catchup_target = None
 
     def _run(self):
         try:
@@ -239,7 +392,7 @@ class ParkingProof:
                 # Start-to-start cadence, without replaying missed cycles.
                 delay = max(.005, .04 - (time.monotonic()-started))
         except Exception as exc:
-            self.failure = str(exc)
+            self.failure = self.failure or str(exc)
             self.close()
 
     def check(self, *, planning=False):
@@ -248,7 +401,7 @@ class ParkingProof:
         try:
             evidence(self.last, self.identity['invocation'])
         except ExpiredFeedback as exc:
-            if planning and _waiting_for_camera(self.path, self.identity, exc.deadline):
+            if planning and self._pending(exc):
                 return False
             raise
         return True
@@ -257,6 +410,7 @@ class ParkingProof:
         self.closed.set()
         with self.lock:
             self.path.unlink(missing_ok=True)
+            self.path.with_suffix('.test-preflight').unlink(missing_ok=True)
             if self.failure:
                 try:
                     write_json(self.path.with_suffix('.view-error'),
@@ -272,7 +426,12 @@ def read_proof(path, invocation, expected=None):
         packet = json.loads(path.read_text())
         if expected is not None and packet['identity'] != expected:
             raise RuntimeError('底盘停稳区间、来源或观察会话已改变')
-        identity = evidence(packet['snapshot'], invocation)['identity']
+        try:
+            identity = evidence(packet['snapshot'], invocation)['identity']
+        except ExpiredFeedback as exc:
+            if exc.identity != packet['identity']:
+                raise RuntimeError('底盘停稳区间、来源或观察会话已改变') from exc
+            raise
         if identity != packet['identity']:
             raise RuntimeError('底盘停稳区间、来源或观察会话已改变')
         return identity
@@ -301,17 +460,23 @@ def require_base(expected=None, *, planning=False):
         try:
             return read_proof(path, invocation, expected)
         except ExpiredFeedback as exc:
-            if not planning or not _waiting_for_camera(path, expected, exc.deadline):
+            # Even the first precheck must pin the replacement to the verified old snapshot.
+            expected = exc.identity
+            pending = planning and _pending_motion(path, expected, exc.deadline)
+            if not pending:
                 raise
-            print('[预对准未下发] 等待本轮新的停车反馈，最长总计 500 毫秒。', flush=True)
+            print('[动作未下发] 原地等待新反馈，核对本轮连续停车记录。', flush=True)
             while (remaining := exc.deadline-time.monotonic()) > 0:
                 time.sleep(min(.02, remaining))
-                if not _waiting_for_camera(path, expected, exc.deadline):
-                    break
                 try:
-                    return read_proof(path, invocation, expected)
+                    identity = read_proof(path, invocation, expected)
                 except ExpiredFeedback:
+                    if _pending_motion(path, expected, exc.deadline) != pending:
+                        break
                     continue
+                if _pending_motion(path, expected, exc.deadline) == pending:
+                    return identity
+                break
             raise
     except (OSError, KeyError, TypeError, ValueError) as exc:
         raise RuntimeError('缺少本轮观察终端记录') from exc

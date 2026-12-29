@@ -4,7 +4,7 @@ from PyQt5 import QtCore
 from _current_fixtures import WindowTests as Fixture
 class PanelTests(Fixture):
  def test_initialization_does_not_launch_tools(self):
-  self.assertEqual(self.launches,[]);self.assertIn('test',self.w.arm_test_button.text());self.assertIn('home',self.w.arm_home_button.text())
+  self.assertEqual(self.launches,[]);self.assertIn('TEST',self.w.arm_test_button.text());self.assertIn('HOME',self.w.arm_home_button.text())
  def test_offline_return_is_disabled(self):
   self.w.offline=True;self.w.update_return_ui();self.assertFalse(self.w.return_button.isEnabled())
  def test_click_is_idempotent_and_focus_loss_does_not_cancel(self):

@@ -1,5 +1,5 @@
 {
-  "captured_date": "2026-12-20",
+  "captured_date": "2026-12-29",
   "base": "2026-11-09",
   "files": [
     {
@@ -51,7 +51,7 @@
     },
     {
       "path": "charging_socket_vision/pnp_v3_pose_bridge.py",
-      "sha256": "17caa24a69cab494ab56dbf825c733b05643bab76e7751c1c8fa04a13c5bc0b2",
+      "sha256": "1d93b111426b10863e407ea57126ecd78a670aff5821792b3aca211e09cffec0",
       "baseline": "c33d2c4bf3a2d6e1bb864fad5e8d4317842c8605c04503b6ecfaae0861f64a4d"
     },
     {
@@ -76,7 +76,7 @@
     },
     {
       "path": "charging_socket_vision/test_vision_1217/mouth_region.py",
-      "sha256": "35a7334139dcb1dd9e8411d2f23449d2163977789c853a0c3769d61eb96a5dc3",
+      "sha256": "762dd1d58c579b91b26def392134a25eac4354c0ce9030c0c0bfb348b06dcba5",
       "baseline": null
     },
     {
@@ -86,17 +86,17 @@
     },
     {
       "path": "charging_socket_vision/test_vision_1217/projected_region.py",
-      "sha256": "c76cf794a69357732838c90ea663f049fa6d7e77c7b424fb627c054096d80751",
+      "sha256": "406b509d7e31891332c22caae8de9fb5b8038f1573edc5457df9af34cfd3a208",
       "baseline": null
     },
     {
       "path": "charging_socket_vision/test_vision_1217/scan_hint.py",
-      "sha256": "3846b0782231531fca360e48f80fc76d455dc381ffcf5251039933db1d7b26f1",
+      "sha256": "484134ab02a239fba9b15c4c72fcfeb2e0b8c7ea54830d0fcfee42f15d146c1a",
       "baseline": null
     },
     {
       "path": "charging_socket_vision/test_vision_1217/socket_pose.py",
-      "sha256": "7623334bb4e1db3e779c103ad210cd29cd48f6bde16c21d452663fcfa8a4ac13",
+      "sha256": "8468ad972f762105dfa80ab3f45b92fe0cec5c044785ed36370034fb37d65e27",
       "baseline": null
     },
     {
@@ -106,13 +106,13 @@
     },
     {
       "path": "charging_socket_vision/test_vision_1217/view_signal.py",
-      "sha256": "d30fd7f24ed5ad2ded4e321b3c2992a9e94ce8fc4ca4d3d27bf976b5907ff1ad",
+      "sha256": "e229231646e7d4a714a9cdcb8fe25daa90567d4ac51d5aa98e41f1dfa7b423e4",
       "baseline": null,
       "adaptation": "Require a locally configured camera serial, reject missing or mismatched identity."
     },
     {
       "path": "nova2_tools/charge_robot.sh",
-      "sha256": "fadeb01799a2540cc04d38d6d7d2cf2c3c9996c916fd2818352446d152e79b5e",
+      "sha256": "f3e371dca817659066a4d2d16a4d2a44e90500ce8620ad6604cccc1fbb20626d",
       "baseline": "40f4ae9873755d8938d9603a2e6c1cba1096d6ddefd1ae7b6914fc24dc9df322"
     },
     {
@@ -132,12 +132,12 @@
     },
     {
       "path": "nova2_tools/execute_pending_trajectory.py",
-      "sha256": "d9cea19f18c8f8cace6509a96cadefafd9799a9a4c52efc096033c402142174e",
+      "sha256": "95cc34b6619f4defb06ce0bc3bfd11998fb2fa63dc228c0acf3929da73ce02b4",
       "baseline": "9c12bde985a06013d02698c257e49e56a5b520bea6b108ab59c0700de085d6a3"
     },
     {
       "path": "nova2_tools/freeze_pnp_v3_target.py",
-      "sha256": "de7da1715ef7b99340c8f2f41a200dd950dfa6c18c4e86b40b39ff6c0a9c7ec5",
+      "sha256": "8dc4071fb46643227887dab68679e0f3771545e113e585bec20591d3640ef88a",
       "baseline": "179ce54b45ee17e04ba1dcab7b49b3e1d33b39489466a0a3c75b0b6b9b05f80e"
     },
     {
@@ -168,13 +168,14 @@
     },
     {
       "path": "nova2_tools/panel_steps.py",
-      "sha256": "88d23d2bb23fb6ef925c3e94a1ba51d485b552bed9173c41f9284f99dba54598",
+      "sha256": "cd6bac37c6ca5b824413a98dfa2b3ce6e69042107c0477768e67494cc2e37f6f",
       "baseline": null
     },
     {
       "path": "nova2_tools/plan_camera_pre_align_nearest_ik.py",
-      "sha256": "570fdc52def132c5d00b15db777dd272860a4d0e22fe068fefd2e5471a6c07ed",
-      "baseline": "de5c647644ab3125b17e79c3c700765b8e23035b7de3ff754e51ac6216ddc4d2"
+      "sha256": "3d8b68674f5409640811400a78dee5b43c1b38705df9f66da0d0911327aec8b1",
+      "baseline": "de5c647644ab3125b17e79c3c700765b8e23035b7de3ff754e51ac6216ddc4d2",
+      "adaptation": "Public candidate only. Recheck the live camera feed across the arm pose query after a direct lock at Home."
     },
     {
       "path": "nova2_tools/plan_charging_gun_prepose.py",
@@ -213,8 +214,9 @@
     },
     {
       "path": "nova2_tools/stable_pose_selection.py",
-      "sha256": "f771471c0142062bf0c2af11c70a972a8f5cdd0bb834b1e5a852267b896a66ad",
-      "baseline": "2d084a70ed4cfb9204098ed4e84f22bce71bbb2e0afb4e489d55dd6679046de5"
+      "sha256": "ccb0f2d62fa9aae0b8de49dbbf99792a2a75144561831ba28ee97a6d1ed52c78",
+      "baseline": "2d084a70ed4cfb9204098ed4e84f22bce71bbb2e0afb4e489d55dd6679046de5",
+      "adaptation": "Public candidate only. Recheck the live camera feed across the arm pose query after a direct lock at Home."
     },
     {
       "path": "nova2_tools/view_gate.py",
@@ -228,17 +230,17 @@
     },
     {
       "path": "nova2_tools/view_scan.py",
-      "sha256": "15b3d53b0d0f3a198439045ab23ea7680d0ce942cb25cfe7a9556c343a1e46e6",
+      "sha256": "20808003d66ad2ba4d24d4cb4199dcb224b9cd29c8909f7c5c9317de663d6363",
       "baseline": null
     },
     {
       "path": "nova2_tools/view_trial.py",
-      "sha256": "fa8d079ef8c8cfdbbd6fd2a8ee5993887c946a668c269671f041912f5dad6eae",
+      "sha256": "a86894eb47617b95f90012f6d7c30ba2ede925e5499cccf7b32ad364ea911659",
       "baseline": null
     },
     {
       "path": "nova2_tools/workflow_progress.py",
-      "sha256": "691a149004c5f27c0248928be61bd4eaa51d9c365c120ec0e7facbb7f864a544",
+      "sha256": "87247fceefff397ebaca3b62421401d3b46855e4680575f576233e5380331a54",
       "baseline": "01425f2f0012117dc5b6c02af7ce715e5a24285e19f03e8180984ed7090ea756"
     }
   ]
